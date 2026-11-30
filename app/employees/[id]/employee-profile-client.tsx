@@ -1,0 +1,127 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { AppShell } from '@/components/app-shell';
+import { DataTable } from '@/components/data-table';
+import { FeedbackToast } from '@/components/feedback-toast';
+import { apiRequest } from '@/lib/api';
+import { getPhotoUrl } from '@/lib/image-utils';
+import type { Employee, LoanItem } from '@/lib/types';
+
+export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) {
+  const [employee, setEmployee] = useState<Employee | null>(null);
+  const [history, setHistory] = useState<LoanItem[]>([]);
+  const [error, setError] = useState('');
+  const [filterYear, setFilterYear] = useState('all');
+
+  useEffect(() => {
+    apiRequest<Employee>(`/employees/${id}`)
+      .then((result) => {
+        setEmployee(result);
+        const loanRows = [
+          ...(result.loanEmployees ?? []).map((item: any) => ({ ...item, employee: result })),
+          ...(result.deathLoanEmployees ?? []).map((item: any) => ({ ...item, employee: result })),
+        ];
+        setHistory(loanRows);
+      })
+      .catch((err) => {
+        setEmployee(null);
+        setError(err instanceof Error ? err.message : 'Failed to load employee profile.');
+      });
+  }, [id]);
+
+  // Extract unique years from history for the filter dropdown
+  const availableYears = Array.from(
+    new Set(history.map(item => item.dateIssued?.slice(0, 4)).filter(Boolean))
+  ).sort().reverse();
+
+  const filteredHistory = filterYear === 'all' 
+    ? history 
+    : history.filter(item => item.dateIssued?.startsWith(filterYear));
+
+  return (
+    <AppShell>
+      <FeedbackToast message={error} onClose={() => setError('')} />
+      <div className="panel-card p-4 mb-4">
+        <div className="d-flex flex-column flex-md-row justify-content-between gap-3 align-items-md-center">
+          <div className="d-flex align-items-center gap-3">
+            {employee ? (
+              <img
+                alt={employee.fullName || 'Employee Photo'}
+                src={getPhotoUrl(employee.photoUrl ?? undefined, employee.fullName || '')}
+                className="rounded-circle border shadow-sm"
+                style={{ width: '80px', height: '80px', objectFit: 'cover' }}
+                onError={(e) => { (e.target as HTMLImageElement).src = getPhotoUrl(undefined, employee.fullName || ''); }}
+              />
+            ) : null}
+          <div>
+            <div className="text-uppercase text-secondary small fw-semibold">Profile Directory</div>
+            <h1 className="page-title fw-bold mb-2">{employee?.fullName ?? 'Employee Profile'}</h1>
+            <p className="text-secondary mb-0">Complete personal details and chronological financial history.</p>
+          </div>
+          </div>
+          <div className="d-flex gap-2 flex-wrap mt-3 mt-md-0">
+            <Link href={`/employees/${id}/edit`} className="btn btn-dark">
+              Edit Employee
+            </Link>
+            <Link href="/employees" className="btn btn-outline-secondary">
+              Back to Directory
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="row g-4 mb-4">
+        <div className="col-lg-6">
+          <div className="panel-card p-4 h-100">
+            <h2 className="h5 fw-bold mb-3">Core Details</h2>
+            <dl className="row mb-0">
+              <dt className="col-sm-4 text-secondary">Employee ID</dt><dd className="col-sm-8">{employee?.employeeId}</dd>
+              <dt className="col-sm-4 text-secondary">NIC</dt><dd className="col-sm-8">{employee?.nicNumber}</dd>
+              <dt className="col-sm-4 text-secondary">Department</dt><dd className="col-sm-8">{employee?.department}</dd>
+              <dt className="col-sm-4 text-secondary">Faculty</dt><dd className="col-sm-8">{employee?.faculty}</dd>
+              <dt className="col-sm-4 text-secondary">Marital Status</dt><dd className="col-sm-8">{employee?.marriedStatus}</dd>
+              <dt className="col-sm-4 text-secondary">Retirement</dt><dd className="col-sm-8">{employee?.dateOfRetirement?.slice(0, 10)}</dd>
+            </dl>
+
+          </div>
+        </div>
+        <div className="col-lg-6">
+          <div className="panel-card p-4 h-100">
+            <h2 className="h5 fw-bold mb-3">Timeline</h2>
+            <p className="text-secondary mb-0">Loan and funding records are pulled in chronological order and displayed as immutable history entries.</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <h2 className="h5 fw-bold mb-0">Financial History</h2>
+        {availableYears.length > 0 && (
+          <div className="d-flex align-items-center gap-2">
+            <label className="small text-secondary fw-semibold">Filter by Year:</label>
+            <select 
+              className="form-select form-select-sm" 
+              style={{ width: '120px' }}
+              value={filterYear}
+              onChange={(e) => setFilterYear(e.target.value)}
+            >
+              <option value="all">All Years</option>
+              {availableYears.map(year => <option key={year} value={year}>{year}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+
+      <DataTable<LoanItem>
+        rows={filteredHistory}
+        columns={[
+          { header: 'Type', render: (row) => row.loan?.loanName ?? row.fundingType?.fundingName },
+          { header: 'Recipient', render: (row) => row.toWhom ?? 'Employee' },
+          { header: 'Amount', render: (row) => row.amount },
+          { header: 'Date', render: (row) => row.dateIssued?.slice(0, 10) },
+        ]}
+      />
+    </AppShell>
+  );
+}

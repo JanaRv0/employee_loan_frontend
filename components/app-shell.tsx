@@ -1,0 +1,269 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { getAuthUser, AuthUser } from '@/lib/auth';
+import { LogoutButton } from './logout-button';
+
+interface NavItem {
+  href: string;
+  label: string;
+  section: 'overview' | 'admin';
+  icon: React.ReactNode;
+}
+
+const navItems: NavItem[] = [
+  {
+    href: '/dashboard',
+    label: 'Dashboard',
+    section: 'overview',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="7" height="9" rx="1" />
+        <rect x="14" y="3" width="7" height="5" rx="1" />
+        <rect x="14" y="12" width="7" height="9" rx="1" />
+        <rect x="3" y="16" width="7" height="5" rx="1" />
+      </svg>
+    ),
+  },
+  {
+    href: '/employees',
+    label: 'Employee Directory',
+    section: 'overview',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    ),
+  },
+  {
+    href: '/loans',
+    label: 'Loans & Grants',
+    section: 'overview',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <line x1="2" y1="10" x2="22" y2="10" />
+      </svg>
+    ),
+  },
+  {
+    href: '/requests',
+    label: 'Change Requests',
+    section: 'admin',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 11l3 3L22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+    ),
+  },
+  {
+    href: '/users',
+    label: 'System Users',
+    section: 'admin',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      </svg>
+    ),
+  },
+];
+
+function getPageLabel(pathname: string | null): string {
+  if (!pathname) return 'Portal';
+  if (pathname.startsWith('/dashboard')) return 'Dashboard';
+  if (pathname.startsWith('/employees/new')) return 'Add Employee';
+  if (pathname.startsWith('/employees')) return 'Employee Directory';
+  if (pathname.startsWith('/loans')) return 'Loans & Grants';
+  if (pathname.startsWith('/requests')) return 'Change Requests';
+  if (pathname.startsWith('/users')) return 'System Users';
+  return 'Admin Portal';
+}
+
+export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
+  const pathname = usePathname();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    const auth = getAuthUser();
+    setUser(auth);
+    setIsLoaded(true);
+  }, []);
+
+  // Automatically close mobile drawer when navigating to another page
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  // Close mobile drawer on Escape key
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileNavOpen]);
+
+  const overviewItems = navItems.filter((item) => item.section === 'overview');
+  const adminItems = navItems.filter((item) => item.section === 'admin');
+  const showAdminSection = !isLoaded || user?.role === 'ADMIN';
+
+  return (
+    <div className="app-shell d-lg-flex min-vh-100">
+      {mobileNavOpen && (
+        <div
+          className="mobile-nav-backdrop d-lg-none"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside className={`admin-sidebar p-3 ${mobileNavOpen ? 'open' : ''}`} aria-label="Main navigation">
+        <div className="d-flex align-items-center justify-content-between gap-2 px-2 py-2 mb-4">
+          <div className="d-flex align-items-center gap-3 overflow-hidden">
+            <div className="brand-mark brand-mark-lg">
+              <img
+                src="/assets/logo.png"
+                alt="University Logo"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.display = 'none';
+                }}
+              />
+            </div>
+            <div className="overflow-hidden">
+              <div className="fw-bold text-white text-truncate" style={{ fontSize: '0.96rem', lineHeight: 1.2 }}>
+                University Suite
+              </div>
+              <div className="text-truncate" style={{ fontSize: '0.73rem', color: '#c4b2a7' }}>
+                Employees &amp; Loans Admin
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-sm d-lg-none text-white border-0 p-1"
+            style={{ background: 'rgba(255,255,255,0.1)', lineHeight: 1 }}
+            aria-label="Close navigation menu"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="sidebar-section-label">Workspace</div>
+        <nav className="nav flex-column gap-1 mb-4">
+          {overviewItems.map((item) => {
+            const active = pathname?.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileNavOpen(false)}
+                className={`nav-link-admin ${active ? 'active' : ''}`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {showAdminSection && (
+          <>
+            <div className="sidebar-section-label">Administration</div>
+            <nav className="nav flex-column gap-1 mb-4">
+              {adminItems.map((item) => {
+                const active = pathname?.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={`nav-link-admin ${active ? 'active' : ''}`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </>
+        )}
+
+        <LogoutButton user={user} />
+      </aside>
+
+      <div className="flex-grow-1 d-flex flex-column min-w-0">
+        <header className="admin-topbar px-3 px-lg-4 py-2 py-lg-3 d-flex align-items-center justify-content-between gap-2">
+          <div className="d-flex align-items-center gap-2 min-w-0">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary d-lg-none d-inline-flex align-items-center justify-content-center p-2"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen(true)}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+
+            <div className="brand-mark d-lg-none" style={{ width: '32px', height: '32px' }}>
+              <img
+                src="/assets/logo.png"
+                alt="University Logo"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.display = 'none';
+                }}
+              />
+            </div>
+
+            <span className="text-secondary small fw-medium d-none d-md-inline">University Portal</span>
+            <span className="text-secondary small d-none d-md-inline">/</span>
+            <span className="fw-semibold small text-dark text-truncate">{getPageLabel(pathname)}</span>
+          </div>
+
+          <div className="d-flex align-items-center gap-2 flex-shrink-0">
+            <Link href="/employees/new" className="btn btn-sm btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-1">
+              + Employee
+            </Link>
+            <Link href="/loans" className="btn btn-sm btn-dark d-none d-sm-inline-flex align-items-center gap-1">
+              + Issue Loan
+            </Link>
+            {user && (
+              <span
+                className="badge rounded-pill px-2 px-sm-3 py-2"
+                style={{
+                  background: user.role === 'ADMIN' ? '#fdf3eb' : '#f5efea',
+                  color: user.role === 'ADMIN' ? '#a15c2a' : '#5c493e',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                }}
+              >
+                {user.role}
+              </span>
+            )}
+          </div>
+        </header>
+
+        <main className="flex-grow-1 p-3 p-lg-4">
+          <div className="admin-content fade-in">{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}

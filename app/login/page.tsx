@@ -1,0 +1,101 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { login } from '@/lib/api';
+import { FeedbackToast } from '@/components/feedback-toast';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
+    try {
+      const result = await login(email, password);
+
+      localStorage.setItem('authToken', result.accessToken);
+
+      const authenticatedUser = {
+        id: (result.user as any)?.id || Date.now(),
+        fullName: result.user?.fullName || 'Staff Member',
+        email: (result.user as any)?.email || email,
+        role: (result.user as any)?.role || 'USER',
+      };
+
+      localStorage.setItem('authUser', JSON.stringify(authenticatedUser));
+      localStorage.setItem('authRole', authenticatedUser.role);
+
+      router.push('/dashboard');
+    } catch (loginError) {
+      setError(loginError instanceof Error ? loginError.message : 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="auth-wrap">
+      <FeedbackToast message={error} onClose={() => setError('')} />
+      <div className="auth-panel p-4 p-sm-5 fade-in">
+        <div className="text-center mb-4">
+          <div className="brand-mark brand-mark-xl mx-auto mb-3">
+            <img
+              src="/assets/logo.png?v=2"
+              className="brand-logo"
+              alt="University Logo"
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = 'none';
+              }}
+            />
+          </div>
+          <div className="text-uppercase fw-bold small" style={{ color: '#a15c2a', letterSpacing: '0.09em', fontSize: '0.72rem' }}>
+            University Financial Suite
+          </div>
+          <h1 className="fw-bold page-title mt-1 mb-2" style={{ fontSize: '1.65rem' }}>
+            Admin Portal Sign In
+          </h1>
+          <p className="text-secondary small mb-0">
+            Manage employee profiles, loan records, and approval workflows securely.
+          </p>
+        </div>
+
+        <form className="d-grid gap-3" onSubmit={onSubmit}>
+          <div>
+            <label className="form-label">Work Email</label>
+            <input
+              className="form-control"
+              placeholder="name@university.local"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              type="email"
+            />
+          </div>
+          <div>
+            <label className="form-label">Password</label>
+            <input
+              className="form-control"
+              placeholder="Enter your password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              type="password"
+            />
+          </div>
+          {error ? <div className="alert alert-danger py-2 small mb-0">{error}</div> : null}
+          <button className="btn btn-dark btn-lg mt-1" disabled={loading} type="submit">
+            {loading ? 'Signing in...' : 'Sign In'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
