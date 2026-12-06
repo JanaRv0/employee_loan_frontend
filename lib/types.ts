@@ -13,6 +13,12 @@ export interface Employee {
   fullName: string;
   dob: string;
   nicNumber: string;
+  phoneNumber?: string | null;
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | null;
+  designation?: string | null;
+  designationOther?: string | null;
+  grade?: string | null;
+  email?: string | null;
   employeeId: string;
   marriedStatus: 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED';
   dateOfJoinAssociation: string;

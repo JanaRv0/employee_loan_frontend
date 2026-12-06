@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { readSheet } from 'read-excel-file/browser';
 import { apiRequest } from '@/lib/api';
 import { getAuthUser } from '@/lib/auth';
-import { importFields, mergeEmployee, parseCsv, rowsToDrafts, validateImport } from '@/lib/employee-import';
+import { calculateRetirement, employeeFormatHelp, importFields, mergeEmployee, parseCsv, rowsToDrafts, validateImport } from '@/lib/employee-import';
 import type { EmployeeDraft, ImportChoices, ImportField } from '@/lib/employee-import';
 import type { Employee } from '@/lib/types';
+import { employeeDesignations } from '@/lib/employee-designations';
 
 interface ReviewRow {
   line: number;
@@ -26,6 +27,30 @@ export function EmployeeBulkImport({ onError, onMessage }: {
   const [needsReload, setNeedsReload] = useState(false);
   const isAdmin = getAuthUser()?.role === 'ADMIN';
   const pending = rows.filter((row) => row.existing && !row.reviewed).length;
+
+  function downloadFormatGuide() {
+    const content = [
+      'EMPLOYEE BULK UPLOAD: FORMAT AND REJECTION REASONS',
+      'Use the CSV template headers. Replace its fictional example row. Maximum 1,000 employees per file.',
+      'Keep phone numbers, NICs and employee IDs as text in Excel to preserve leading zeroes.',
+      '',
+      ...Object.entries(employeeFormatHelp).map(([key, help]) => `${key}: ${help}`),
+      'marriedStatus: SINGLE, MARRIED, DIVORCED or WIDOWED. Defaults to SINGLE for new employees if omitted.',
+      'photoUrl: optional; HTTP(S) URL or an existing /uploads/employees/ path.',
+      '',
+      'Required: employeeId, fullName, dob, nicNumber, phoneNumber, email, gender, designation, grade, dateOfJoinAssociation, dateOfAppointment, department, faculty.',
+      'designationOther is required only when designation is OTHER. Enter the custom name in designationOther, not in designation.',
+      'dateOfRetirement: leave blank. Always calculated from the DOB selected during review.',
+      'Rejected rows: invalid lengths, invalid phone/email, missing/unsupported gender or designation, OTHER without custom text, missing grade, invalid dates, future DOB, duplicate employee number, or repeated NIC in the file.',
+      'An existing database NIC opens field-by-field review. It does not create another employee.',
+      'Confirm matching employees before saving. Invalid selected values show their rejection reasons in the preview.',
+      '', 'DESIGNATION CODES (44 listed choices plus OTHER)', ...employeeDesignations,
+    ].join('\r\n');
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = 'employee-bulk-upload-format.txt'; anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function choose(line: number, key: ImportField, value: 'old' | 'new') {
     setRows((current) => current.map((row) => row.line === line
@@ -49,7 +74,7 @@ export function EmployeeBulkImport({ onError, onMessage }: {
       const seen = new Set<string>();
       for (const [index, draft] of drafts.entries()) {
         const nic = draft.nicNumber ?? '';
-        if (nic.length < 3 || nic.length > 50) throw new Error(`Row ${index + 2}: NIC must be between 3 and 50 characters.`);
+        if (nic.length < 10 || nic.length > 12) throw new Error(`Row ${index + 2}: NIC must be between 10 and 12 characters.`);
         if (seen.has(nic)) throw new Error(`Row ${index + 2}: NIC ${nic} appears more than once in this file. Keep one row per employee.`);
         seen.add(nic);
       }
@@ -118,10 +143,22 @@ export function EmployeeBulkImport({ onError, onMessage }: {
       <div className="panel-card p-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
           <h2 className="h5 fw-bold mb-0">Bulk Employee Upload</h2>
-          <a className="btn btn-outline-secondary" href="/templates/employee-bulk-upload.csv" download>Download CSV Template</a>
+          <div className="d-flex flex-wrap gap-2">
+            <a className="btn btn-outline-secondary" href="/templates/employee-bulk-upload.csv" download>Download CSV Template</a>
+            <button className="btn btn-outline-secondary" type="button" onClick={downloadFormatGuide}>Download Format Guide</button>
+          </div>
         </div>
         <p className="text-secondary">Upload a CSV or XLSX file with up to 1,000 employees using the template headers. Use YYYY-MM-DD dates and keep NIC numbers and employee IDs as text. The template contains one fictional example row; replace it with your employees.</p>
-        <p className="small text-secondary">Marital status: SINGLE, MARRIED, DIVORCED or WIDOWED. Photo URL and retirement date are optional; a new employee’s retirement date defaults to their 60th birthday.</p>
+        <p className="small text-secondary">Employee Number is the first CSV column (employeeId). NIC: 10–12 characters. Phone: exactly 10 digits. Email: a valid address. Grade: free text. Gender: MALE, FEMALE or OTHER. Designation: use a listed code, or OTHER with designationOther filled in. Retirement is DOB + 60 years; leave its CSV column blank.</p>
+        <details className="mb-3">
+          <summary className="fw-semibold">Column formats and rejection reasons</summary>
+          <div className="table-responsive mt-2"><table className="table table-sm">
+            <thead><tr><th>CSV column</th><th>Format / validation</th></tr></thead>
+            <tbody>{Object.entries(employeeFormatHelp).map(([key, help]) => <tr key={key}><td><code>{key}</code></td><td>{help}</td></tr>)}</tbody>
+          </table></div>
+          <p className="small">Phone, email, gender, designation and grade are required for new employees and when updating existing employees. For OTHER, supply designationOther. If an old record has no value, select the uploaded value. Invalid rows show the reason in the preview and cannot be saved. Repeated NICs in one file and duplicate employee numbers are rejected. Photo URL is optional and must be an HTTP(S) URL or an existing /uploads/employees/ path.</p>
+          <details><summary>Allowed designation codes</summary><ul className="small mt-2">{employeeDesignations.map((value) => <li key={value}><code>{value}</code></li>)}</ul></details>
+        </details>
         <input aria-label="Employee CSV or Excel file" className="form-control" accept=".csv,.xlsx" disabled={busy} onChange={loadFile} type="file" />
         <div className="form-text mt-2">Matching NICs are reviewed below. Keep old values or select uploaded values separately for each field. {isAdmin ? 'Saving applies your selections.' : 'Your changes will be submitted for administrator approval.'}</div>
         {progress ? <p role="status" className="mt-3 mb-0">{progress}</p> : null}
@@ -153,13 +190,14 @@ export function EmployeeBulkImport({ onError, onMessage }: {
               <thead><tr><th>Field</th><th>Old value</th><th>Uploaded value</th><th>Value to keep</th></tr></thead>
               <tbody>{importFields.map(([key, label]) => {
                 const oldValue = String(row.existing![key] ?? '');
-                const newValue = String(row.incoming[key] ?? '');
+                const result = mergeEmployee(row.existing, row.incoming, row.choices);
+                const newValue = key === 'dateOfRetirement' ? calculateRetirement(result.dob ?? '') : String(row.incoming[key] ?? '');
                 const selected = row.choices[key] ?? 'old';
                 return <tr key={key}>
                   <th scope="row">{label}</th>
                   <td style={{ maxWidth: 280, overflowWrap: 'anywhere' }}>{oldValue || '(empty)'}</td>
                   <td style={{ maxWidth: 280, overflowWrap: 'anywhere' }}>{newValue || '(empty)'}</td>
-                  <td>{key === 'nicNumber' ? 'Matching NIC' : oldValue === newValue ? 'Same value' :
+                  <td>{key === 'designationOther' && result.designation !== 'OTHER' ? 'Not used for the selected designation' : key === 'dateOfRetirement' ? 'Automatic: selected DOB + 60 years' : key === 'nicNumber' ? 'Matching NIC' : oldValue === newValue ? 'Same value' :
                     <fieldset disabled={busy} className="d-flex gap-3">
                       <legend className="visually-hidden">{label} value to keep for NIC {row.existing!.nicNumber}</legend>
                       {(['old', 'new'] as const).map((value) => <label key={value} className="text-nowrap">

@@ -78,6 +78,11 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
             <h2 className="h5 fw-bold mb-3">Core Details</h2>
             <dl className="row mb-0">
               <dt className="col-sm-4 text-secondary">Employee ID</dt><dd className="col-sm-8">{employee?.employeeId}</dd>
+              <dt className="col-sm-4 text-secondary">Phone Number</dt><dd className="col-sm-8">{employee?.phoneNumber || "Not recorded"}</dd>
+              <dt className="col-sm-4 text-secondary">Email</dt><dd className="col-sm-8">{employee?.email || 'Not recorded'}</dd>
+              <dt className="col-sm-4 text-secondary">Designation</dt><dd className="col-sm-8">{employee?.designation === 'OTHER' ? employee.designationOther : employee?.designation?.replaceAll('_', ' ') || 'Not recorded'}</dd>
+              <dt className="col-sm-4 text-secondary">Grade</dt><dd className="col-sm-8">{employee?.grade || 'Not recorded'}</dd>
+              <dt className="col-sm-4 text-secondary">Gender</dt><dd className="col-sm-8">{employee?.gender || "Not recorded"}</dd>
               <dt className="col-sm-4 text-secondary">NIC</dt><dd className="col-sm-8">{employee?.nicNumber}</dd>
               <dt className="col-sm-4 text-secondary">Department</dt><dd className="col-sm-8">{employee?.department}</dd>
               <dt className="col-sm-4 text-secondary">Faculty</dt><dd className="col-sm-8">{employee?.faculty}</dd>

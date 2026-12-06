@@ -8,22 +8,10 @@ import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
 import { compressAndValidateImage, formatBytes, getPhotoUrl } from '@/lib/image-utils';
 import type { Employee } from '@/lib/types';
+import { EmployeeFields } from '@/components/employee-fields';
+import { calculateRetirement, employeeErrors } from '@/lib/employee-import';
 
 type EmployeeDraft = Omit<Employee, 'id' | 'loanEmployees' | 'deathLoanEmployees'>;
-
-const emptyForm: Partial<EmployeeDraft> = {
-  fullName: '',
-  dob: '',
-  nicNumber: '',
-  employeeId: '',
-  marriedStatus: 'SINGLE',
-  dateOfJoinAssociation: '',
-  dateOfAppointment: '',
-  photoUrl: '',
-  dateOfRetirement: '',
-  department: '',
-  faculty: '',
-};
 
 export default function EditEmployeePage() {
   const { id } = useParams();
@@ -35,7 +23,7 @@ export default function EditEmployeePage() {
 
   useEffect(() => {
     apiRequest<Employee>(`/employees/${id}`)
-      .then((data) => setForm({ ...data, photoUrl: data.photoUrl ?? '' }))
+      .then((data) => setForm({ ...data, dateOfRetirement: calculateRetirement(data.dob), photoUrl: data.photoUrl ?? '' }))
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load employee details.'));
   }, [id]);
 
@@ -59,14 +47,8 @@ export default function EditEmployeePage() {
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form) return;
-    if ((form.fullName?.trim().length ?? 0) < 2) {
-      setError('Full Name must be at least 2 characters.');
-      return;
-    }
-    if ((form.employeeId?.trim().length ?? 0) < 3 || (form.nicNumber?.trim().length ?? 0) < 3) {
-      setError('Employee ID and NIC Number must be at least 3 characters.');
-      return;
-    }
+    const validationError = Object.values(employeeErrors(form))[0];
+    if (validationError) { setError(validationError); return; }
     setLoading(true);
     setError('');
     try {
@@ -74,8 +56,9 @@ export default function EditEmployeePage() {
         method: 'PATCH',
         body: JSON.stringify({
           ...form,
+          designationOther: form.designation === 'OTHER' ? form.designationOther?.trim() : undefined,
           photoUrl: form.photoUrl?.trim() || undefined,
-          dateOfRetirement: form.dateOfRetirement?.trim() || undefined,
+          dateOfRetirement: calculateRetirement(form.dob ?? '') || undefined,
         }),
       });
       router.push(`/employees/${id}`);
@@ -107,13 +90,7 @@ export default function EditEmployeePage() {
       {form ? (
         <form className="panel-card p-4 d-grid gap-3" onSubmit={onSubmit}>
           <div className="row g-3">
-            <Field label="Full Name" value={form.fullName ?? ''} onChange={(value) => setForm({ ...form, fullName: value })} required />
-            <Field label="Employee ID" value={form.employeeId ?? ''} onChange={(value) => setForm({ ...form, employeeId: value })} required />
-            <Field label="NIC Number" value={form.nicNumber ?? ''} onChange={(value) => setForm({ ...form, nicNumber: value })} required />
-            <Field label="Date of Birth" type="date" value={form.dob ?? ''} onChange={(value) => setForm({ ...form, dob: value })} required />
-            <Field label="Join Association" type="date" value={form.dateOfJoinAssociation ?? ''} onChange={(value) => setForm({ ...form, dateOfJoinAssociation: value })} required />
-            <Field label="Appointment Date" type="date" value={form.dateOfAppointment ?? ''} onChange={(value) => setForm({ ...form, dateOfAppointment: value })} required />
-            <Field label="Retirement Date" type="date" value={form.dateOfRetirement ?? ''} onChange={(value) => setForm({ ...form, dateOfRetirement: value })} />
+            <EmployeeFields form={form} onChange={setForm} />
             <div className="col-md-6">
               <label className="form-label">Marital Status</label>
               <select className="form-select" value={form.marriedStatus ?? 'SINGLE'} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
@@ -122,9 +99,8 @@ export default function EditEmployeePage() {
                 <option value="DIVORCED">Divorced</option>
                 <option value="WIDOWED">Widowed</option>
               </select>
+              <div className="form-text">SINGLE, MARRIED, DIVORCED or WIDOWED.</div>
             </div>
-            <Field label="Department" value={form.department ?? ''} onChange={(value) => setForm({ ...form, department: value })} required />
-            <Field label="Faculty" value={form.faculty ?? ''} onChange={(value) => setForm({ ...form, faculty: value })} required />
             <div className="col-md-6">
               <label className="form-label">Photo File (PNG / JPG / WEBP, auto-compressed &lt; 1 MB)</label>
               <input className="form-control" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoChange} type="file" />
@@ -147,26 +123,5 @@ export default function EditEmployeePage() {
         </form>
       ) : null}
     </AppShell>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  required = false,
-}: Readonly<{
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  required?: boolean;
-}>) {
-  return (
-    <div className="col-md-6">
-      <label className="form-label">{label}</label>
-      <input className="form-control" type={type} value={value} onChange={(event) => onChange(event.target.value)} required={required} />
-    </div>
   );
 }

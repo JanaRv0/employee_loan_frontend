@@ -8,6 +8,8 @@ import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
 import { compressAndValidateImage, formatBytes } from '@/lib/image-utils';
 import type { Employee } from '@/lib/types';
+import { EmployeeFields } from '@/components/employee-fields';
+import { calculateRetirement, employeeErrors } from '@/lib/employee-import';
 
 type EmployeeDraft = Omit<Employee, 'id' | 'loanEmployees' | 'deathLoanEmployees'>;
 
@@ -15,6 +17,12 @@ const emptyForm: Partial<EmployeeDraft> = {
   fullName: '',
   dob: '',
   nicNumber: '',
+  phoneNumber: '',
+  gender: null,
+  email: '',
+  designation: '',
+  designationOther: '',
+  grade: '',
   employeeId: '',
   marriedStatus: 'SINGLE',
   dateOfJoinAssociation: '',
@@ -30,27 +38,21 @@ function toEmployeePayload(form: Partial<EmployeeDraft>) {
     fullName: String(form.fullName ?? '').trim(),
     dob: String(form.dob ?? ''),
     nicNumber: String(form.nicNumber ?? '').trim(),
+    phoneNumber: String(form.phoneNumber ?? ''),
+    gender: form.gender,
+    email: form.email?.trim(),
+    designation: form.designation,
+    designationOther: form.designation === 'OTHER' ? form.designationOther?.trim() : undefined,
+    grade: form.grade?.trim(),
     employeeId: String(form.employeeId ?? '').trim(),
     marriedStatus: form.marriedStatus ?? 'SINGLE',
     dateOfJoinAssociation: String(form.dateOfJoinAssociation ?? ''),
     dateOfAppointment: String(form.dateOfAppointment ?? ''),
     photoUrl: String(form.photoUrl ?? '').trim() || undefined,
-    dateOfRetirement: String(form.dateOfRetirement ?? '').trim() || undefined,
+    dateOfRetirement: calculateRetirement(form.dob ?? '') || undefined,
     department: String(form.department ?? '').trim(),
     faculty: String(form.faculty ?? '').trim(),
   };
-}
-
-function validateEmployeeForm(form: Partial<EmployeeDraft>): string | null {
-  if ((form.fullName?.trim().length ?? 0) < 2) return 'Full Name must be at least 2 characters.';
-  if ((form.employeeId?.trim().length ?? 0) < 3) return 'Employee ID must be at least 3 characters.';
-  if ((form.nicNumber?.trim().length ?? 0) < 3) return 'NIC Number must be at least 3 characters.';
-  if (!form.dob || new Date(form.dob) >= new Date()) return 'Date of Birth must be a valid past date.';
-  if (!form.dateOfAppointment) return 'Appointment Date is required.';
-  if (!form.dateOfJoinAssociation) return 'Join Association date is required.';
-  if ((form.department?.trim().length ?? 0) < 2) return 'Department must be at least 2 characters.';
-  if ((form.faculty?.trim().length ?? 0) < 2) return 'Faculty must be at least 2 characters.';
-  return null;
 }
 
 export default function NewEmployeePage() {
@@ -61,7 +63,7 @@ export default function NewEmployeePage() {
   const [loading, setLoading] = useState(false);
 
   const canSubmit = useMemo(() => {
-    return Boolean(form.fullName && form.dob && form.nicNumber && form.employeeId && form.dateOfJoinAssociation && form.dateOfAppointment && form.department && form.faculty);
+    return Object.keys(employeeErrors(form)).length === 0;
   }, [form]);
 
   async function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -90,7 +92,7 @@ export default function NewEmployeePage() {
 
   async function onSingleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const validationError = validateEmployeeForm(form);
+    const validationError = Object.values(employeeErrors(form))[0];
     if (validationError) {
       setError(validationError);
       return;
@@ -149,13 +151,7 @@ export default function NewEmployeePage() {
       {mode === 'single' ? (
         <form className="panel-card p-4 d-grid gap-3" onSubmit={onSingleSubmit}>
           <div className="row g-3">
-            <Field label="Full Name" value={form.fullName ?? ''} onChange={(value) => setForm({ ...form, fullName: value })} required />
-            <Field label="Employee ID" value={form.employeeId ?? ''} onChange={(value) => setForm({ ...form, employeeId: value })} required />
-            <Field label="NIC Number" value={form.nicNumber ?? ''} onChange={(value) => setForm({ ...form, nicNumber: value })} required />
-            <Field label="Date of Birth" type="date" value={form.dob ?? ''} onChange={(value) => setForm({ ...form, dob: value })} required />
-            <Field label="Join Association" type="date" value={form.dateOfJoinAssociation ?? ''} onChange={(value) => setForm({ ...form, dateOfJoinAssociation: value })} required />
-            <Field label="Appointment Date" type="date" value={form.dateOfAppointment ?? ''} onChange={(value) => setForm({ ...form, dateOfAppointment: value })} required />
-            <Field label="Retirement Date" type="date" value={form.dateOfRetirement ?? ''} onChange={(value) => setForm({ ...form, dateOfRetirement: value })} />
+            <EmployeeFields form={form} onChange={setForm} />
             <div className="col-md-6">
               <label className="form-label">Marital Status</label>
               <select className="form-select" value={form.marriedStatus ?? 'SINGLE'} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
@@ -164,9 +160,8 @@ export default function NewEmployeePage() {
                 <option value="DIVORCED">Divorced</option>
                 <option value="WIDOWED">Widowed</option>
               </select>
+              <div className="form-text">SINGLE, MARRIED, DIVORCED or WIDOWED.</div>
             </div>
-            <Field label="Department" value={form.department ?? ''} onChange={(value) => setForm({ ...form, department: value })} required />
-            <Field label="Faculty" value={form.faculty ?? ''} onChange={(value) => setForm({ ...form, faculty: value })} required />
             <div className="col-md-6">
               <label className="form-label">Photo File (PNG / JPG / WEBP, auto-compressed &lt; 1 MB)</label>
               <input className="form-control" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoChange} type="file" />
@@ -196,26 +191,5 @@ export default function NewEmployeePage() {
         <EmployeeBulkImport onError={setError} onMessage={setMessage} />
       )}
     </AppShell>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  required = false,
-}: Readonly<{
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  required?: boolean;
-}>) {
-  return (
-    <div className="col-md-6">
-      <label className="form-label">{label}</label>
-      <input className="form-control" type={type} value={value} onChange={(event) => onChange(event.target.value)} required={required} />
-    </div>
   );
 }
