@@ -9,6 +9,7 @@ import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
 import type { Employee } from '@/lib/types';
+import { EmployeeStatusBadge } from '@/components/employee-status-badge';
 import { getPhotoUrl } from '@/lib/image-utils';
 
 export default function EmployeeDirectoryPage() {
@@ -64,43 +65,16 @@ export default function EmployeeDirectoryPage() {
       });
   }, [query, page, sortBy, sortOrder, missingPhotoOnly]);
 
-  async function removeEmployee(employeeId: number) {
-    const isAdmin = currentUserRole === 'ADMIN';
-    const confirmed = window.confirm(
-      isAdmin 
-        ? 'Delete this employee record? This cannot be undone.' 
-        : 'Request to delete this employee? This will be sent to the administrator for approval.'
-    );
-    if (!confirmed) return;
-
-    setLoadingId(employeeId);
-    setError('');
-    setSuccess('');
+  async function setEmployeeActive(employee: Employee, isActive: boolean) {
+    setLoadingId(employee.id); setError(''); setSuccess('');
     try {
-      if (isAdmin) {
-        await apiRequest(`/employees/${employeeId}`, { method: 'DELETE' });
-        setEmployees((current) => current.filter((employee) => employee.id !== employeeId));
-        setTotal((current) => Math.max(0, current - 1));
-        setSuccess('Employee removed successfully.');
-      } else {
-        await apiRequest(`/employees/${employeeId}`, { method: 'DELETE' });
-        setSuccess('Delete request submitted to Admin for approval.');
-      }
-    } catch (err) {
-      let msg = 'Failed to delete employee.';
-      if (err instanceof Error) {
-        try {
-          const parsed = JSON.parse(err.message);
-          msg = parsed.message || msg;
-          if (parsed.statusCode === 403) msg = 'Access Denied: You do not have permission to delete employee records.';
-        } catch {
-          msg = err.message;
-        }
-      }
-      setError(msg);
-    } finally {
-      setLoadingId(null);
-    }
+      await apiRequest(`/employees/${employee.id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+      if (currentUserRole === 'ADMIN') {
+        setEmployees((current) => current.map((row) => row.id === employee.id ? { ...row, isActive } : row));
+        setSuccess(`Employee marked ${isActive ? 'Active' : 'Inactive'}.`);
+      } else setSuccess('Status change sent to Admin for approval.');
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to update employee status.'); }
+    finally { setLoadingId(null); }
   }
 
   return (
@@ -111,7 +85,7 @@ export default function EmployeeDirectoryPage() {
         <div>
           <div className="text-uppercase text-secondary small fw-semibold">Employee Directory</div>
           <h1 className="page-title fw-bold mb-1">Detailed Profiles</h1>
-          <p className="text-secondary mb-0">Search, add, edit, or remove employee records from one table.</p>
+          <p className="text-secondary mb-0">Manage employee details and Active/Inactive status.</p>
         </div>
         <div className="d-flex gap-2 align-items-center flex-wrap justify-content-lg-end">
           <input className="form-control form-control-lg" style={{ maxWidth: '280px' }} placeholder="Search employees..." value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -177,6 +151,7 @@ export default function EmployeeDirectoryPage() {
             ),
           },
           { header: 'Employee ID', render: (employee) => employee.employeeId },
+          { header: 'Status', render: (employee) => <EmployeeStatusBadge employee={employee} /> },
           { header: 'NIC', render: (employee) => employee.nicNumber },
           { header: 'Department', render: (employee) => employee.department },
           { header: 'Faculty', render: (employee) => employee.faculty },
@@ -202,9 +177,10 @@ export default function EmployeeDirectoryPage() {
                 <Link href={`/employees/${employee.id}/edit`} className="btn btn-sm btn-outline-dark">
                   Edit
                 </Link>
-                <button className="btn btn-sm btn-outline-danger" disabled={loadingId === employee.id} onClick={() => removeEmployee(employee.id)} type="button">
-                  {loadingId === employee.id ? 'Deleting...' : 'Delete'}
-                </button>
+                <select aria-label={`Status for ${employee.employeeId}`} className="form-select form-select-sm" style={{ width: 'auto' }} value={employee.isActive === false ? 'inactive' : 'active'} disabled={loadingId === employee.id}
+                  onChange={(event) => setEmployeeActive(employee, event.target.value === 'active')}>
+                  <option value="active">Active</option><option value="inactive">Inactive</option>
+                </select>
               </div>
             ),
           },

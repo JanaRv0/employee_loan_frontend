@@ -49,7 +49,8 @@ export default function RequestsPage() {
         rows={requests}
         columns={[
           { header: 'Employee', render: (item) => item.employee?.fullName ?? 'N/A' },
-          { header: 'Action', render: (item) => item.action },
+          { header: 'Action', render: (item) => item.action === 'DELETE' ? 'Deactivate employee' : item.action },
+          { header: 'Requested Change', render: (item) => item.reason || '-' },
           { header: 'Status', render: (item) => item.status },
           { header: 'Requested', render: (item) => item.createdAt.slice(0, 10) },
           {

@@ -9,6 +9,7 @@ export interface UserSummary {
 }
 
 export interface Employee {
+  isActive?: boolean;
   id: number;
   fullName?: string | null;
   dob?: string | null;

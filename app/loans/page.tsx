@@ -9,6 +9,7 @@ import { FeedbackToast } from '@/components/feedback-toast';
 import { DeathLoanHistory } from '@/components/death-loan-history';
 import { EditLoanDialog } from '@/components/edit-loan-dialog';
 import { AmountInput } from '@/components/amount-input';
+import { employeeStatus } from '@/lib/employee-status';
 import { getAuthUser } from '@/lib/auth';
 import type { Employee, LoanDefinitions, LoanItem } from '@/lib/types';
 
@@ -96,6 +97,8 @@ function LoansPageContent() {
     setLoading(true);
 
     if (!maximum || Number(formData.amount) <= 0 || Number(formData.amount) > Number(maximum)) { setError('Amount must be positive and within the selected loan limit.'); setLoading(false); return; }
+    const employee = employees.find((item) => String(item.id) === formData.employeeId);
+    if (employee && employeeStatus(employee) !== 'Active') { setError(`${employeeStatus(employee)} employees cannot receive new loans or grants.`); setLoading(false); return; }
     const isDeath = formData.loanType !== 'general';
     const endpoint = isDeath ? '/loans/death-assign' : '/loans/assign';
 
@@ -196,7 +199,7 @@ function LoansPageContent() {
               <select id="loan-employee" className="form-select" required value={formData.employeeId} onChange={e => setFormData({...formData, employeeId: e.target.value})}>
                 <option value="">Select Employee...</option>
                 {employees.map(emp => (
-                  <option key={emp.id} value={emp.id}>{emp.fullName || 'Employee'} ({emp.employeeId})</option>
+                  <option key={emp.id} value={emp.id} disabled={employeeStatus(emp) !== 'Active'}>{emp.fullName || 'Employee'} ({emp.employeeId}){employeeStatus(emp) !== 'Active' ? ` - ${employeeStatus(emp)}` : ''}</option>
                 ))}
               </select>
             </div>

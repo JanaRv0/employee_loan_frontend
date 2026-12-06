@@ -7,6 +7,7 @@ import { DeathLoanHistory } from '@/components/death-loan-history';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
+import { EmployeeStatusBadge } from '@/components/employee-status-badge';
 import { getPhotoUrl } from '@/lib/image-utils';
 import type { Employee, LoanItem } from '@/lib/types';
 
@@ -61,7 +62,8 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
           <div>
             <div className="text-uppercase text-secondary small fw-semibold">Profile Directory</div>
             <h1 className="page-title fw-bold mb-2">{employee?.fullName ?? 'Employee Profile'}</h1>
-            <p className="text-secondary mb-0">Complete personal details and chronological financial history.</p>
+            {employee ? <EmployeeStatusBadge employee={employee} /> : null}
+            <p className="text-secondary mb-0 mt-2">Complete personal details and chronological financial history.</p>
           </div>
           </div>
           <div className="d-flex gap-2 flex-wrap mt-3 mt-md-0">
