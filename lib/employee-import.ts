@@ -75,7 +75,7 @@ export function rowsToDrafts(rows: string[][]): Partial<EmployeeDraft>[] {
     });
     if (draft.marriedStatus) draft.marriedStatus = draft.marriedStatus.toUpperCase();
     if (draft.gender) draft.gender = draft.gender.toUpperCase();
-    if (draft.designation?.toLowerCase() === 'other' || draft.designation === 'வேறு / Other') draft.designation = 'OTHER';
+    if (draft.designation?.toLowerCase() === 'other') draft.designation = 'OTHER';
     return draft as Partial<EmployeeDraft>;
   });
 }

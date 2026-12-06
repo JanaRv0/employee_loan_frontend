@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { employeeDesignations } from '@/lib/employee-designations';
 
-const labelFor = (value: string) => value === 'OTHER' ? 'வேறு / Other' : value.replaceAll('_', ' ');
+const labelFor = (value: string) => value === 'OTHER' ? 'Other' : value.replaceAll('_', ' ');
 
 export function DesignationPicker({ id, value, onChange, error, describedBy }: {
   id: string;
