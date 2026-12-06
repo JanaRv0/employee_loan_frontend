@@ -36,7 +36,6 @@ function LoansPageContent() {
     employeeId: '',
     loanType: 'general', // 'general' or 'death'
     loanId: '1', // Default to Medical
-    fundingTypeId: '1', // Default to Death Loan
     amount: '',
     dateIssued: new Date().toLocaleDateString('en-CA'),
     toWhom: '',
@@ -57,12 +56,12 @@ function LoansPageContent() {
       setDefinitions(result);
       setFormData((current) => ({ ...current,
         loanId: result.loans.some((loan) => String(loan.id) === current.loanId) ? current.loanId : String(result.loans[0]?.id ?? ''),
-        fundingTypeId: result.fundingTypes.some((funding) => String(funding.id) === current.fundingTypeId) ? current.fundingTypeId : String(result.fundingTypes[0]?.id ?? ''),
       }));
     } catch (error) { setError(error instanceof Error ? error.message : 'Unable to load loan types.'); }
   }
-  const maximum = formData.loanType === 'death'
-    ? definitions.fundingTypes.find((item) => String(item.id) === formData.fundingTypeId)?.maxAmount
+  const selectedFunding = definitions.fundingTypes.find((funding) => funding.fundingName === (formData.loanType === 'employee-death' ? 'Employee Death Fund' : 'Funeral Grant'));
+  const maximum = formData.loanType !== 'general'
+    ? selectedFunding?.maxAmount
     : definitions.loans.find((item) => String(item.id) === formData.loanId)?.maxAmount;
 
   async function loadEmployees() {
@@ -97,13 +96,13 @@ function LoansPageContent() {
     setLoading(true);
 
     if (!maximum || Number(formData.amount) <= 0 || Number(formData.amount) > Number(maximum)) { setError('Amount must be positive and within the selected loan limit.'); setLoading(false); return; }
-    const isDeath = formData.loanType === 'death';
+    const isDeath = formData.loanType !== 'general';
     const endpoint = isDeath ? '/loans/death-assign' : '/loans/assign';
 
     const payload = isDeath ? {
       employeeId: Number(formData.employeeId),
-      fundingTypeId: Number(formData.fundingTypeId),
-      toWhom: formData.toWhom,
+      fundingTypeId: selectedFunding?.id,
+      toWhom: formData.loanType === 'employee-death' ? 'EMPLOYEE' : formData.toWhom,
       deathCertificateId: formData.deathCertificateId,
       amount: formData.amount,
       dateIssued: formData.dateIssued,
@@ -177,7 +176,7 @@ function LoansPageContent() {
         <button
           className={`btn ${showAssignForm ? 'btn-outline-secondary' : 'btn-dark'} btn-lg`}
           onClick={() => {
-            if (!showAssignForm) setFormData((current) => ({ ...current, loanType: activeTab === 'death' ? 'death' : 'general', loanId: String(definitions.loans.find((loan) => loan.loanName.toLowerCase().includes(activeTab === 'personal' ? 'personal' : 'medical'))?.id ?? current.loanId) }));
+            if (!showAssignForm) setFormData((current) => ({ ...current, loanType: activeTab === 'death' ? 'funeral' : 'general', loanId: String(definitions.loans.find((loan) => loan.loanName.toLowerCase().includes(activeTab === 'personal' ? 'personal' : 'medical'))?.id ?? current.loanId) }));
             setShowAddAmountForm(false); setShowAssignForm(!showAssignForm);
           }}
         >
@@ -204,8 +203,9 @@ function LoansPageContent() {
             <div className="col-md-4">
               <label className="form-label" htmlFor="loan-category">Category</label>
               <select id="loan-category" className="form-select" value={formData.loanType} onChange={e => setFormData({...formData, loanType: e.target.value})}>
-                <option value="general">General (Medical/Personal/Education)</option>
-                <option value="death">Death / Funeral Grant</option>
+                <option value="general">Medical / Personal Loan</option>
+                <option value="employee-death">Employee Death Fund</option>
+                <option value="funeral">Funeral Grant (Family)</option>
               </select>
             </div>
             {formData.loanType === 'general' ? (
@@ -217,35 +217,35 @@ function LoansPageContent() {
               </div>
             ) : (
               <div className="col-md-4">
-                <label className="form-label" htmlFor="loan-funding">Funding Type</label>
-                <select id="loan-funding" className="form-select" value={formData.fundingTypeId} onChange={e => setFormData({...formData, fundingTypeId: e.target.value})}>
-                  {definitions.fundingTypes.map((funding) => <option key={funding.id} value={funding.id}>{funding.fundingName}</option>)}
-                </select>
+                <label className="form-label" htmlFor="loan-funding">Benefit limit (LKR)</label>
+                <input id="loan-funding" className="form-control" readOnly value={selectedFunding ? Number(selectedFunding.maxAmount).toLocaleString() : ''} />
               </div>
             )}
             <div className="col-12 loan-section-title">Payment details</div>
             <div className="col-md-3">
               <label className="form-label" htmlFor="loan-first-payment">First payment (LKR)</label>
               <AmountInput id="loan-first-payment" label="First payment amount" maximum={maximum} value={formData.amount} onValueChange={(value) => setFormData({ ...formData, amount: value })} />
-              <div className="form-text">Maximum: LKR {Number(maximum || 0).toLocaleString()}{formData.loanType === 'death' ? '. Pay the balance later using Add Amount.' : ''}</div>
+              <div className="form-text">Maximum: LKR {Number(maximum || 0).toLocaleString()}{formData.loanType !== 'general' ? '. Pay the balance later using Add Amount.' : ''}</div>
             </div>
             <div className="col-md-3">
               <label className="form-label" htmlFor="loan-issued-date">Date Issued</label>
               <input id="loan-issued-date" type="date" className="form-control" required value={formData.dateIssued} onChange={e => setFormData({...formData, dateIssued: e.target.value})} />
             </div>
-            {formData.loanType === 'death' && (
+            {formData.loanType !== 'general' && (
               <>
+                {formData.loanType === 'funeral' ? (
                 <div className="col-md-3">
                   <label className="form-label" htmlFor="loan-deceased">Deceased person</label>
                   <select id="loan-deceased" className="form-select" required value={formData.toWhom} onChange={e => setFormData({...formData, toWhom: e.target.value})}>
-                    <option value="">Select relationship</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE">Spouse</option><option value="UNMARRIED_DAUGHTER">Unmarried daughter</option><option value="EMPLOYEE">Employee's own death</option>
+                    <option value="">Select relationship</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE">Spouse</option><option value="UNMARRIED_DAUGHTER">Unmarried daughter</option>
                   </select>
                 </div>
+                ) : null}
                 <div className="col-md-3">
                   <label className="form-label" htmlFor="loan-certificate">Death Cert ID</label>
                   <input id="loan-certificate" className="form-control" value={formData.deathCertificateId} onChange={e => setFormData({...formData, deathCertificateId: e.target.value})} />
                 </div>
-                <div className="col-12"><div className="loan-rule-note"><strong>Benefit eligibility</strong><span>Up to four family benefits for father, mother, spouse or unmarried daughter; only one spouse benefit. A separate one-time benefit covers the employee's own death. Instalments belong to the same benefit and do not use another entitlement.</span></div></div>
+                <div className="col-12"><div className="loan-rule-note"><strong>Benefit eligibility</strong><span>Up to three family funeral grants for father, mother, spouse or unmarried daughter; only one spouse benefit. A separate one-time benefit covers the employee's own death. Instalments belong to the same benefit and do not use another entitlement.</span></div></div>
               </>
             )}
             <div className="col-12 text-end">
@@ -297,7 +297,7 @@ function LoansPageContent() {
               className={`nav-link text-capitalize px-4 ${activeTab === tab ? 'bg-dark text-white' : 'bg-white border text-secondary'}`}
               onClick={() => { setActiveTab(tab); setHistoryLoanId(null); setShowAddAmountForm(false); setShowAssignForm(false); }}
             >
-              {tab} Loans
+              {tab === 'death' ? 'Death Fund & Funeral Grants' : `${tab} Loans`}
             </button>
           ))}
         </div>
@@ -320,6 +320,10 @@ function LoansPageContent() {
             header: 'Type',
             render: (row) => row.loan?.loanName || row.fundingType?.fundingName || 'Standard'
           },
+          ...(activeTab === 'death' ? [{
+            header: 'Total Grant Amount',
+            render: (row: LoanItem) => <span className="fw-bold text-dark">Rs. {((Math.round(Number(row.amount) * 100) + Math.round(Number(row.dueAmount || 0) * 100)) / 100).toLocaleString()}</span>
+          }] : []),
           {
             header: activeTab === 'death' ? 'Paid to date' : 'Amount',
             render: (row) => <span className="fw-bold text-dark">Rs. {Number(row.amount).toLocaleString()}</span>

@@ -15,6 +15,8 @@ interface DashboardStatsResponse {
   medicalLoansCount: number;
   personalLoansCount: number;
   deathLoansCount: number;
+  retiringEmployeesCount: number;
+  retirementYear: number;
 }
 
 export default function DashboardPage() {
@@ -25,6 +27,8 @@ export default function DashboardPage() {
     medicalLoans: 0,
     personalLoans: 0,
     deathLoans: 0,
+    retiringEmployees: 0,
+    retirementYear: Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Colombo', year: 'numeric' }).format(new Date())),
   });
   const [availableYears, setAvailableYears] = useState<string[]>([]);
   const [filterYear, setFilterYear] = useState('all');
@@ -48,6 +52,8 @@ export default function DashboardPage() {
           medicalLoans: res.medicalLoansCount ?? 0,
           personalLoans: res.personalLoansCount ?? 0,
           deathLoans: res.deathLoansCount ?? 0,
+          retiringEmployees: res.retiringEmployeesCount ?? 0,
+          retirementYear: res.retirementYear,
         });
       } catch {
         // Handled globally by apiRequest error popup + console diagnostics
@@ -134,9 +140,9 @@ export default function DashboardPage() {
         <div className="col-sm-6 col-xl-3">
           <Link href={`/loans?tab=death&year=${filterYear}`} className="text-decoration-none h-100 d-block">
             <StatCard
-              label="Death & Funeral Grants"
+              label="Death Funds & Funeral Grants"
               value={stats.deathLoans}
-              helper="Disbursed family assistance"
+              helper="Employee and family benefits"
               tone="rose"
               icon={
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -159,7 +165,7 @@ export default function DashboardPage() {
           Quick Actions
         </h2>
         <div className="row g-3">
-          <div className="col-md-6 col-lg-3">
+          <div className="col-md-6 col-lg-4">
             <Link href="/employees/new" className="quick-action-card">
               <div className="kpi-icon kpi-icon-indigo">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -175,7 +181,7 @@ export default function DashboardPage() {
               </div>
             </Link>
           </div>
-          <div className="col-md-6 col-lg-3">
+          <div className="col-md-6 col-lg-4">
             <Link href="/loans" className="quick-action-card">
               <div className="kpi-icon kpi-icon-emerald">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -189,37 +195,12 @@ export default function DashboardPage() {
               </div>
             </Link>
           </div>
-          {user.role === 'ADMIN' && (
-            <>
-              <div className="col-md-6 col-lg-3">
-                <Link href="/requests" className="quick-action-card">
-                  <div className="kpi-icon kpi-icon-amber">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M9 11l3 3L22 4" />
-                      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="fw-semibold text-dark small">Review Approvals</div>
-                    <div className="text-secondary" style={{ fontSize: '0.78rem' }}>Approve or reject staff updates</div>
-                  </div>
-                </Link>
-              </div>
-              <div className="col-md-6 col-lg-3">
-                <Link href="/users" className="quick-action-card">
-                  <div className="kpi-icon kpi-icon-rose">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="fw-semibold text-dark small">Manage Users</div>
-                    <div className="text-secondary" style={{ fontSize: '0.78rem' }}>Roles &amp; password controls</div>
-                  </div>
-                </Link>
-              </div>
-            </>
-          )}
+          <div className="col-md-6 col-lg-4">
+            <Link href={`/retirements?year=${stats.retirementYear}`} className="quick-action-card">
+              <div className="kpi-icon kpi-icon-amber"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 16h3"/></svg></div>
+              <div><div className="fw-semibold text-dark small">Retiring Employees</div><div className="text-secondary" style={{ fontSize: '.78rem' }}>{stats.retiringEmployees} employees in {stats.retirementYear}</div></div>
+            </Link>
+          </div>
         </div>
       </div>
     </AppShell>

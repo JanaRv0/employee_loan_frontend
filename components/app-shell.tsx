@@ -95,6 +95,7 @@ const navItems: NavItem[] = [
 function getPageLabel(pathname: string | null): string {
   if (!pathname) return 'Portal';
   if (pathname.startsWith('/dashboard')) return 'Dashboard';
+  if (pathname.startsWith('/retirements')) return 'Retiring Employees';
   if (pathname.startsWith('/employees/new')) return 'Add Employee';
   if (pathname.startsWith('/employees')) return 'Employee Directory';
   if (pathname.startsWith('/loan-management')) return 'Loan Management';

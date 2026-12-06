@@ -75,32 +75,22 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
         </div>
       </div>
 
-      <div className="row g-4 mb-4">
-        <div className="col-lg-6">
-          <div className="panel-card p-4 h-100">
-            <h2 className="h5 fw-bold mb-3">Core Details</h2>
-            <dl className="row mb-0">
-              <dt className="col-sm-4 text-secondary">Employee ID</dt><dd className="col-sm-8">{employee?.employeeId}</dd>
-              <dt className="col-sm-4 text-secondary">Phone Number</dt><dd className="col-sm-8">{employee?.phoneNumber || "Not recorded"}</dd>
-              <dt className="col-sm-4 text-secondary">Email</dt><dd className="col-sm-8">{employee?.email || 'Not recorded'}</dd>
-              <dt className="col-sm-4 text-secondary">Designation</dt><dd className="col-sm-8">{employee?.designation?.replaceAll('_', ' ') || 'Not recorded'}</dd>
-              <dt className="col-sm-4 text-secondary">Grade</dt><dd className="col-sm-8">{employee?.grade || 'Not recorded'}</dd>
-              <dt className="col-sm-4 text-secondary">Gender</dt><dd className="col-sm-8">{employee?.gender || "Not recorded"}</dd>
-              <dt className="col-sm-4 text-secondary">NIC</dt><dd className="col-sm-8">{employee?.nicNumber}</dd>
-              <dt className="col-sm-4 text-secondary">Department</dt><dd className="col-sm-8">{employee?.department}</dd>
-              <dt className="col-sm-4 text-secondary">Faculty</dt><dd className="col-sm-8">{employee?.faculty}</dd>
-              <dt className="col-sm-4 text-secondary">Marital Status</dt><dd className="col-sm-8">{employee?.marriedStatus}</dd>
-              <dt className="col-sm-4 text-secondary">Retirement</dt><dd className="col-sm-8">{employee?.dateOfRetirement?.slice(0, 10)}</dd>
-            </dl>
-
-          </div>
-        </div>
-        <div className="col-lg-6">
-          <div className="panel-card p-4 h-100">
-            <h2 className="h5 fw-bold mb-3">Timeline</h2>
-            <p className="text-secondary mb-0">Loan and funding records are pulled in chronological order and displayed as immutable history entries.</p>
-          </div>
-        </div>
+      <div className="panel-card p-4 mb-4">
+        <h2 className="h5 fw-bold mb-3">Core Details</h2>
+        <dl className="row mb-0">
+          <dt className="col-sm-3 text-secondary">Employee Number</dt><dd className="col-sm-9">{employee?.employeeId || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">NIC</dt><dd className="col-sm-9">{employee?.nicNumber || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Date of Birth</dt><dd className="col-sm-9">{employee?.dob?.slice(0, 10) || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Phone Number</dt><dd className="col-sm-9">{employee?.phoneNumber || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Email</dt><dd className="col-sm-9">{employee?.email || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Designation</dt><dd className="col-sm-9">{employee?.designation?.replaceAll('_', ' ') || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Grade</dt><dd className="col-sm-9">{employee?.grade || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Gender</dt><dd className="col-sm-9">{employee?.gender || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Department</dt><dd className="col-sm-9">{employee?.department || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Faculty</dt><dd className="col-sm-9">{employee?.faculty || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Marital Status</dt><dd className="col-sm-9">{employee?.marriedStatus || 'Not recorded'}</dd>
+          <dt className="col-sm-3 text-secondary">Retirement</dt><dd className="col-sm-9">{employee?.dateOfRetirement?.slice(0, 10) || 'Not recorded'}</dd>
+        </dl>
       </div>
 
       <div className="d-flex justify-content-between align-items-center mb-3">

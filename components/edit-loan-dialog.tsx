@@ -15,7 +15,7 @@ export function EditLoanDialog({ loan, kind, definitions, onClose, onSaved }: {
   const [certificate, setCertificate] = useState(loan.deathCertificateId || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const choices = [['FATHER', 'Father'], ['MOTHER', 'Mother'], ['SPOUSE', 'Spouse'], ['UNMARRIED_DAUGHTER', 'Unmarried daughter'], ['EMPLOYEE', "Employee's own death"]];
+  const choices = loan.fundingType?.fundingName === 'Employee Death Fund' ? [['EMPLOYEE', "Employee's own death"]] : [['FATHER', 'Father'], ['MOTHER', 'Mother'], ['SPOUSE', 'Spouse'], ['UNMARRIED_DAUGHTER', 'Unmarried daughter']];
   const maximum = Math.max(Number(loan.amount), Number(definitions.loans.find((definition) => definition.loanName === loan.loan?.loanName)?.maxAmount || 0));
   async function save(event: React.FormEvent) {
     event.preventDefault(); if (busy) return;
