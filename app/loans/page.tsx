@@ -1,16 +1,23 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { apiRequest } from '@/lib/api';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
-import type { Employee, LoanItem } from '@/lib/types';
+import { DeathLoanHistory } from '@/components/death-loan-history';
+import { LoanLimits } from '@/components/loan-limits';
+import { getAuthUser } from '@/lib/auth';
+import type { Employee, LoanDefinitions, LoanItem } from '@/lib/types';
 
 function LoansPageContent() {
   const searchParams = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'medical' | 'personal' | 'death'>('medical');
+  const [activeTab, setActiveTab] = useState<'medical' | 'personal' | 'death' | 'limits'>(() => { const tab = searchParams.get('tab'); return tab === 'personal' || tab === 'death' ? tab : 'medical'; });
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [definitions, setDefinitions] = useState<LoanDefinitions>({ loans: [], fundingTypes: [] });
+  const [historyLoanId, setHistoryLoanId] = useState<number | null>(null);
+  const [paymentDate, setPaymentDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [loans, setLoans] = useState<LoanItem[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [showAssignForm, setShowAssignForm] = useState(false);
@@ -29,17 +36,32 @@ function LoansPageContent() {
     loanId: '1', // Default to Medical
     fundingTypeId: '1', // Default to Death Loan
     amount: '',
-    dateIssued: new Date().toISOString().split('T')[0],
-    addAmount: '',
+    dateIssued: new Date().toLocaleDateString('en-CA'),
     toWhom: '',
     deathCertificateId: '',
   });
   const [addAmountValue, setAddAmountValue] = useState('');
+  const latestListRequest = useRef(0);
 
   useEffect(() => {
     loadLoans();
-    loadEmployees();
   }, [activeTab, filterYear]);
+
+  useEffect(() => { setIsAdmin(getAuthUser()?.role === 'ADMIN'); loadEmployees(); loadDefinitions(); }, []);
+
+  async function loadDefinitions() {
+    try {
+      const result = await apiRequest<LoanDefinitions>('/loans/definitions');
+      setDefinitions(result);
+      setFormData((current) => ({ ...current,
+        loanId: result.loans.some((loan) => String(loan.id) === current.loanId) ? current.loanId : String(result.loans[0]?.id ?? ''),
+        fundingTypeId: result.fundingTypes.some((funding) => String(funding.id) === current.fundingTypeId) ? current.fundingTypeId : String(result.fundingTypes[0]?.id ?? ''),
+      }));
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to load loan types.'); }
+  }
+  const maximum = formData.loanType === 'death'
+    ? definitions.fundingTypes.find((item) => String(item.id) === formData.fundingTypeId)?.maxAmount
+    : definitions.loans.find((item) => String(item.id) === formData.loanId)?.maxAmount;
 
   async function loadEmployees() {
     try {
@@ -51,6 +73,8 @@ function LoansPageContent() {
   }
 
   async function loadLoans() {
+    const request = ++latestListRequest.current;
+    if (activeTab === 'limits') { setLoading(false); return; }
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -58,11 +82,11 @@ function LoansPageContent() {
         params.append('year', filterYear);
       }
       const res = await apiRequest<{ data: LoanItem[] }>(`/loans/${activeTab}${params.toString() ? `?${params.toString()}` : ''}`);
-      setLoans(res.data);
+      if (request === latestListRequest.current) setLoans(res.data);
     } catch (e) {
-      setError('Failed to load loan history.');
+      if (request === latestListRequest.current) setError('Failed to load loan history.');
     } finally {
-      setLoading(false);
+      if (request === latestListRequest.current) setLoading(false);
     }
   }
 
@@ -73,14 +97,13 @@ function LoansPageContent() {
 
     const isDeath = formData.loanType === 'death';
     const endpoint = isDeath ? '/loans/death-assign' : '/loans/assign';
-    
+
     const payload = isDeath ? {
       employeeId: Number(formData.employeeId),
       fundingTypeId: Number(formData.fundingTypeId),
       toWhom: formData.toWhom,
       deathCertificateId: formData.deathCertificateId,
       amount: formData.amount,
-      addAmount: formData.addAmount,
       dateIssued: formData.dateIssued,
     } : {
       employeeId: Number(formData.employeeId),
@@ -95,6 +118,7 @@ function LoansPageContent() {
         body: JSON.stringify(payload),
       });
       setSuccess('Loan assigned successfully!');
+      setFormData((current) => ({ ...current, amount: '', toWhom: '', deathCertificateId: '' }));
       setShowAssignForm(false);
       loadLoans();
     } catch (err: any) {
@@ -106,7 +130,7 @@ function LoansPageContent() {
 
   async function handleAddAmount(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedLoan) return;
+    if (!selectedLoan || Number(selectedLoan.dueAmount || 0) <= 0 || !isAdmin) return;
     setError('');
     setLoading(true);
 
@@ -116,11 +140,14 @@ function LoansPageContent() {
         body: JSON.stringify({
           loanId: selectedLoan.id,
           amount: addAmountValue,
+          datePaid: paymentDate,
         }),
       });
       setSuccess('Amount recorded successfully!');
       setShowAddAmountForm(false);
       setAddAmountValue('');
+      setSelectedLoan(null);
+      setHistoryLoanId(null);
       loadLoans();
     } catch (err: any) {
       setError(err.message || 'Failed to update loan amount.');
@@ -129,8 +156,8 @@ function LoansPageContent() {
     }
   }
 
-  const displayedLoans = filterYear === 'all' 
-    ? loans 
+  const displayedLoans = filterYear === 'all'
+    ? loans
     : loans.filter(item => item.dateIssued?.startsWith(filterYear));
 
   return (
@@ -144,80 +171,82 @@ function LoansPageContent() {
           <h1 className="page-title fw-bold mb-1">Loans Management</h1>
           <p className="text-secondary mb-0">View history and assign new financial assistance to staff members.</p>
         </div>
-        <button 
-          className={`btn ${showAssignForm ? 'btn-outline-secondary' : 'btn-dark'} btn-lg`} 
-          onClick={() => setShowAssignForm(!showAssignForm)}
+        <button
+          className={`btn ${showAssignForm ? 'btn-outline-secondary' : 'btn-dark'} btn-lg`}
+          onClick={() => {
+            if (!showAssignForm) setFormData((current) => ({ ...current, loanType: activeTab === 'death' || activeTab === 'limits' ? 'death' : 'general', loanId: String(definitions.loans.find((loan) => loan.loanName.toLowerCase().includes(activeTab === 'personal' ? 'personal' : 'medical'))?.id ?? current.loanId) }));
+            setShowAddAmountForm(false); setShowAssignForm(!showAssignForm); if (activeTab === 'limits') setActiveTab('death');
+          }}
         >
           {showAssignForm ? 'Cancel' : 'Assign New Loan'}
         </button>
       </div>
 
       {(showAssignForm || showAddAmountForm) && (
-        <div className="panel-card p-4 mb-4 border-primary fade-in">
+        <div className="panel-card loan-form-panel p-4 p-lg-5 mb-4">
           {showAssignForm ? (
             <>
-              <h2 className="h5 fw-bold mb-3">Issue New Loan</h2>
-          <form onSubmit={handleAssign} className="row g-3">
+              <div className="loan-form-heading mb-4"><span className="loan-form-step">01</span><div><h2 className="h4 fw-bold mb-1">Issue financial assistance</h2><p className="text-secondary mb-0">Choose an employee and benefit, then record the first payment.</p></div></div>
+          <form onSubmit={handleAssign} className="row g-4 loan-form-grid">
+            <div className="col-12 loan-section-title">Employee &amp; benefit</div>
             <div className="col-md-4">
-              <label className="form-label">Employee</label>
-              <select className="form-select" required value={formData.employeeId} onChange={e => setFormData({...formData, employeeId: e.target.value})}>
+              <label className="form-label" htmlFor="loan-employee">Employee</label>
+              <select id="loan-employee" className="form-select" required value={formData.employeeId} onChange={e => setFormData({...formData, employeeId: e.target.value})}>
                 <option value="">Select Employee...</option>
                 {employees.map(emp => (
-                  <option key={emp.id} value={emp.id}>{emp.fullName} ({emp.employeeId})</option>
+                  <option key={emp.id} value={emp.id}>{emp.fullName || 'Employee'} ({emp.employeeId})</option>
                 ))}
               </select>
             </div>
             <div className="col-md-4">
-              <label className="form-label">Category</label>
-              <select className="form-select" value={formData.loanType} onChange={e => setFormData({...formData, loanType: e.target.value})}>
+              <label className="form-label" htmlFor="loan-category">Category</label>
+              <select id="loan-category" className="form-select" value={formData.loanType} onChange={e => setFormData({...formData, loanType: e.target.value})}>
                 <option value="general">General (Medical/Personal/Education)</option>
                 <option value="death">Death / Funeral Grant</option>
               </select>
             </div>
             {formData.loanType === 'general' ? (
               <div className="col-md-4">
-                <label className="form-label">Loan Type</label>
-                <select className="form-select" value={formData.loanId} onChange={e => setFormData({...formData, loanId: e.target.value})}>
-                  <option value="1">Medical Loan</option>
-                  <option value="2">Personal Loan</option>
-                  <option value="3">Education Loan</option>
+                <label className="form-label" htmlFor="loan-type">Loan Type</label>
+                <select id="loan-type" className="form-select" value={formData.loanId} onChange={e => setFormData({...formData, loanId: e.target.value})}>
+                  {definitions.loans.map((loan) => <option key={loan.id} value={loan.id}>{loan.loanName}</option>)}
                 </select>
               </div>
             ) : (
               <div className="col-md-4">
-                <label className="form-label">Funding Type</label>
-                <select className="form-select" value={formData.fundingTypeId} onChange={e => setFormData({...formData, fundingTypeId: e.target.value})}>
-                  <option value="1">Death Loan</option>
-                  <option value="2">Funeral Grant</option>
+                <label className="form-label" htmlFor="loan-funding">Funding Type</label>
+                <select id="loan-funding" className="form-select" value={formData.fundingTypeId} onChange={e => setFormData({...formData, fundingTypeId: e.target.value})}>
+                  {definitions.fundingTypes.map((funding) => <option key={funding.id} value={funding.id}>{funding.fundingName}</option>)}
                 </select>
               </div>
             )}
+            <div className="col-12 loan-section-title">Payment details</div>
             <div className="col-md-3">
-              <label className="form-label">Amount (LKR)</label>
-              <input type="number" min="1" step="0.01" className="form-control" required value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} />
+              <label className="form-label" htmlFor="loan-first-payment">First payment (LKR)</label>
+              <input id="loan-first-payment" type="number" min="0.01" max={maximum} step="0.01" className="form-control" required value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} />
+              <div className="form-text">Maximum: LKR {Number(maximum || 0).toLocaleString()}{formData.loanType === 'death' ? '. Pay the balance later using Add Amount.' : ''}</div>
             </div>
             <div className="col-md-3">
-              <label className="form-label">Date Issued</label>
-              <input type="date" className="form-control" required value={formData.dateIssued} onChange={e => setFormData({...formData, dateIssued: e.target.value})} />
+              <label className="form-label" htmlFor="loan-issued-date">Date Issued</label>
+              <input id="loan-issued-date" type="date" className="form-control" required value={formData.dateIssued} onChange={e => setFormData({...formData, dateIssued: e.target.value})} />
             </div>
             {formData.loanType === 'death' && (
               <>
                 <div className="col-md-3">
-                  <label className="form-label">Recipient Relation</label>
-                  <input className="form-control" placeholder="e.g. Spouse" required value={formData.toWhom} onChange={e => setFormData({...formData, toWhom: e.target.value})} />
+                  <label className="form-label" htmlFor="loan-deceased">Deceased person</label>
+                  <select id="loan-deceased" className="form-select" required value={formData.toWhom} onChange={e => setFormData({...formData, toWhom: e.target.value})}>
+                    <option value="">Select relationship</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE">Spouse</option><option value="UNMARRIED_DAUGHTER">Unmarried daughter</option><option value="EMPLOYEE">Employee's own death</option>
+                  </select>
                 </div>
                 <div className="col-md-3">
-                  <label className="form-label">Death Cert ID</label>
-                  <input className="form-control" value={formData.deathCertificateId} onChange={e => setFormData({...formData, deathCertificateId: e.target.value})} />
+                  <label className="form-label" htmlFor="loan-certificate">Death Cert ID</label>
+                  <input id="loan-certificate" className="form-control" value={formData.deathCertificateId} onChange={e => setFormData({...formData, deathCertificateId: e.target.value})} />
                 </div>
-                <div className="col-md-3">
-                  <label className="form-label">Add Amount (LKR)</label>
-                  <input type="number" className="form-control" placeholder="0" value={formData.addAmount} onChange={e => setFormData({...formData, addAmount: e.target.value})} />
-                </div>
+                <div className="col-12"><div className="loan-rule-note"><strong>Benefit eligibility</strong><span>Up to four family benefits for father, mother, spouse or unmarried daughter; only one spouse benefit. A separate one-time benefit covers the employee's own death. Instalments belong to the same benefit and do not use another entitlement.</span></div></div>
               </>
             )}
             <div className="col-12 text-end">
-              <button type="submit" className="btn btn-primary px-5" disabled={loading}>
+              <button type="submit" className="btn btn-primary px-5" disabled={loading || !maximum}>
                 {loading ? 'Processing...' : 'Assign Loan'}
               </button>
             </div>
@@ -226,34 +255,37 @@ function LoansPageContent() {
           ) : (
             <>
               <div className="d-flex justify-content-between align-items-center mb-3">
-                <h2 className="h5 fw-bold mb-0">Add Funds / Settle Due Amount</h2>
-                <button className="btn-close" onClick={() => setShowAddAmountForm(false)}></button>
+                <h2 className="h4 fw-bold mb-0">Record the next payment</h2>
+                <button type="button" aria-label="Close payment form" className="btn-close" onClick={() => setShowAddAmountForm(false)}></button>
               </div>
               <div className="alert alert-info py-2 small mb-3">
-                Updating funds for <strong>{selectedLoan?.employee?.fullName}</strong>. 
-                Current Disbursed: <strong>Rs. {Number(selectedLoan?.amount).toLocaleString()}</strong> | 
+                Updating funds for <strong>{selectedLoan?.employee?.fullName || selectedLoan?.employee?.employeeId}</strong>.
+                Current Disbursed: <strong>Rs. {Number(selectedLoan?.amount).toLocaleString()}</strong> |
                 Due: <strong className="text-danger">Rs. {Number((selectedLoan as any)?.dueAmount || 0).toLocaleString()}</strong>
               </div>
-              <form onSubmit={handleAddAmount} className="row g-3 align-items-end">
+              <form onSubmit={handleAddAmount} className="row g-4 align-items-end loan-form-grid">
                 <div className="col-md-6">
                   <label className="form-label fw-semibold">Amount to Add (LKR)</label>
                   <div className="input-group">
                     <span className="input-group-text">Rs.</span>
-                    <input 
-                      type="number" 
-                      min="1"
+                    <input
+                      type="number"
+                      min="0.01"
+                      max={selectedLoan?.dueAmount}
+                      disabled={!selectedLoan || Number(selectedLoan.dueAmount || 0) <= 0}
                       step="0.01"
-                      className="form-control form-control-lg" 
+                      className="form-control form-control-lg"
                       placeholder="Enter amount..."
-                      required 
-                      value={addAmountValue} 
-                      onChange={e => setAddAmountValue(e.target.value)} 
+                      required
+                      value={addAmountValue}
+                      onChange={e => setAddAmountValue(e.target.value)}
                     />
                   </div>
                   <div className="form-text mt-1 text-muted">This will increase the total loan amount and reduce the remaining due balance.</div>
                 </div>
-                <div className="col-md-6 text-end">
-                  <button type="submit" className="btn btn-primary btn-lg px-5" disabled={loading}>
+                <div className="col-md-3"><label className="form-label" htmlFor="payment-date">Payment date</label><input id="payment-date" type="date" className="form-control" required min={selectedLoan?.dateIssued?.slice(0, 10)} value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></div>
+                <div className="col-md-3 text-end">
+                  <button type="submit" className="btn btn-primary btn-lg px-4" disabled={loading || !selectedLoan || Number(selectedLoan.dueAmount || 0) <= 0}>
                     {loading ? 'Processing...' : 'Confirm Addition'}
                   </button>
                 </div>
@@ -265,69 +297,75 @@ function LoansPageContent() {
 
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div className="nav nav-pills gap-2">
-          {(['medical', 'personal', 'death'] as const).map(tab => (
-            <button 
-              key={tab} 
+          {([...(['medical', 'personal', 'death'] as const), ...(isAdmin ? ['limits' as const] : [])]).map(tab => (
+            <button
+              key={tab}
               className={`nav-link text-capitalize px-4 ${activeTab === tab ? 'bg-dark text-white' : 'bg-white border text-secondary'}`}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => { setActiveTab(tab); setHistoryLoanId(null); setShowAddAmountForm(false); setShowAssignForm(false); }}
             >
-              {tab} Loans
+              {tab === 'limits' ? 'Loan Limits' : `${tab} Loans`}
             </button>
           ))}
         </div>
       </div>
 
+      {activeTab === 'limits' ? <LoanLimits definitions={definitions} onError={setError} onSaved={() => { setSuccess('Maximum amount updated for new loans.'); loadDefinitions(); }} /> : <>
       <DataTable<LoanItem>
         rows={displayedLoans}
         columns={[
-          { 
-            header: 'Employee', 
+          {
+            header: 'Employee',
             render: (row) => (
               <div>
                 <div className="fw-bold text-dark">{row.employee?.fullName}</div>
                 <div className="small text-secondary">{row.employee?.employeeId}</div>
               </div>
-            ) 
+            )
           },
-          { 
-            header: 'Type', 
-            render: (row) => row.loan?.loanName || row.fundingType?.fundingName || 'Standard' 
+          {
+            header: 'Type',
+            render: (row) => row.loan?.loanName || row.fundingType?.fundingName || 'Standard'
           },
-          { 
-            header: 'Amount', 
-            render: (row) => <span className="fw-bold text-dark">Rs. {Number(row.amount).toLocaleString()}</span> 
+          {
+            header: activeTab === 'death' ? 'Paid to date' : 'Amount',
+            render: (row) => <span className="fw-bold text-dark">Rs. {Number(row.amount).toLocaleString()}</span>
           },
           ...(activeTab === 'death' ? [{
             header: 'Due Amount',
-            render: (row: LoanItem) => 
+            render: (row: LoanItem) =>
               <span className="fw-bold text-danger">Rs. {Number((row as any).dueAmount || 0).toLocaleString()}</span>
           }] : []),
-          { 
-            header: 'Date Issued', 
-            render: (row) => new Date(row.dateIssued).toLocaleDateString() 
+          {
+            header: 'Date Issued',
+            render: (row) => new Date(row.dateIssued).toLocaleDateString()
           },
-          { 
-            header: 'Notes', 
-            render: (row) => row.toWhom ? `Recipient: ${row.toWhom}` : '-' 
+          {
+            header: 'Notes',
+            render: (row) => row.toWhom ? `Deceased: ${row.toWhom.replaceAll('_', ' ')}` : '-'
           },
           ...(activeTab === 'death' ? [{
             header: 'Actions',
             render: (row: LoanItem) => (
-              <button 
-                className="btn btn-sm btn-link p-0 text-decoration-none"
+              <div className="d-flex flex-wrap gap-3">
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setHistoryLoanId(row.id)}>View more</button>
+              <button type="button" disabled={!isAdmin || Number(row.dueAmount || 0) <= 0} title={!isAdmin ? 'Only administrators can record additional payments' : Number(row.dueAmount || 0) <= 0 ? 'Fully paid' : 'Record another instalment'}
+                className="btn btn-sm btn-outline-primary"
                 onClick={() => {
                   setSelectedLoan(row);
                   setAddAmountValue('');
+                  setPaymentDate(new Date().toLocaleDateString('en-CA'));
                   setShowAssignForm(false);
                   setShowAddAmountForm(true);
                 }}
               >
-                Add Amount
-              </button>
+                {Number(row.dueAmount || 0) <= 0 ? 'Fully paid' : 'Add Amount'}
+              </button></div>
             )
           }] : []),
         ]}
       />
+      {historyLoanId !== null ? <DeathLoanHistory loanId={historyLoanId} onClose={() => setHistoryLoanId(null)} /> : null}
+      </>}
     </AppShell>
   );
 }

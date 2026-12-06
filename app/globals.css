@@ -527,3 +527,47 @@ a {
     transform: translateY(0);
   }
 }
+
+.loan-form-panel,
+.employee-form-panel {
+  border: 1px solid #ead8c9;
+  border-radius: 24px;
+  box-shadow: 0 12px 38px rgba(73, 43, 23, 0.07);
+  background: linear-gradient(145deg, #fffaf6 0%, #fff 32%, #fff 100%);
+  animation: formReveal 300ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.loan-form-heading { display: flex; align-items: center; gap: 1rem; }
+.loan-form-step {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 52px; height: 52px; border-radius: 17px;
+  color: var(--accent); background: var(--accent-soft); font-weight: 800;
+  border: 1px solid #f0dccb;
+}
+.loan-form-grid > [class*="col-"] { animation: formReveal 300ms ease both; }
+.loan-form-grid > :nth-child(2) { animation-delay: 35ms; }
+.loan-form-grid > :nth-child(3) { animation-delay: 65ms; }
+.loan-form-grid > :nth-child(n+4) { animation-delay: 90ms; }
+.loan-form-grid .form-label { font-size: .85rem; font-weight: 700; color: #5c493e; margin-bottom: .6rem; }
+.loan-form-panel .form-control, .loan-form-panel .form-select,
+.employee-form-panel .form-control, .employee-form-panel .form-select {
+  min-height: 48px; border-radius: 12px; border-color: #e7dcd2;
+  background-color: #fff; transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+.loan-form-panel .form-control:focus, .loan-form-panel .form-select:focus,
+.employee-form-panel .form-control:focus, .employee-form-panel .form-select:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 4px rgba(161,92,42,.1);
+}
+.employee-form-panel input[readonly] { background: #f7f3ee; color: #786860; }
+.loan-rule-note {
+  display: flex; flex-direction: column; gap: .35rem; padding: 1rem 1.25rem;
+  border-radius: 14px; border: 1px solid #eadfd4; background: #faf6f1; font-size: .85rem; color: #786860;
+}
+.loan-rule-note strong { color: #5c493e; }
+.loan-form-panel .btn, .employee-form-panel .btn { border-radius: 12px; transition: background-color 180ms ease, box-shadow 180ms ease; }
+@keyframes formReveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+.loan-section-title { font-size: .73rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; color: var(--accent); padding-bottom: .6rem; border-bottom: 1px solid var(--line); }

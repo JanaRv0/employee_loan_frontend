@@ -13,6 +13,7 @@ export function EmployeeFields({ form, onChange }: {
   const [touched, setTouched] = useState<Partial<Record<ImportField, boolean>>>({});
   const errors = employeeErrors(form);
   const change = (key: ImportField, value: string) => {
+    if (key === 'department' || key === 'faculty') value = value.toUpperCase();
     setTouched((current) => ({ ...current, [key]: true }));
     onChange({ ...form, [key]: value,
       ...(key === 'dob' ? { dateOfRetirement: calculateRetirement(value) } : {}),

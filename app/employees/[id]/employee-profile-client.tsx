@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/app-shell';
+import { DeathLoanHistory } from '@/components/death-loan-history';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
@@ -13,6 +14,7 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [history, setHistory] = useState<LoanItem[]>([]);
   const [error, setError] = useState('');
+  const [historyLoanId, setHistoryLoanId] = useState<number | null>(null);
   const [filterYear, setFilterYear] = useState('all');
 
   useEffect(() => {
@@ -125,8 +127,10 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
           { header: 'Recipient', render: (row) => row.toWhom ?? 'Employee' },
           { header: 'Amount', render: (row) => row.amount },
           { header: 'Date', render: (row) => row.dateIssued?.slice(0, 10) },
+          { header: 'History', render: (row) => row.fundingType ? <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setHistoryLoanId(row.id)}>View more</button> : '-' },
         ]}
       />
+      {historyLoanId !== null ? <DeathLoanHistory loanId={historyLoanId} onClose={() => setHistoryLoanId(null)} /> : null}
     </AppShell>
   );
 }

@@ -12,9 +12,9 @@ interface DashboardStatsResponse {
   year: number | 'all';
   years: number[];
   totalMembers: number;
-  activeGeneralLoansCount: number;
+  medicalLoansCount: number;
+  personalLoansCount: number;
   deathLoansCount: number;
-  pendingRequestsCount: number;
 }
 
 export default function DashboardPage() {
@@ -22,9 +22,9 @@ export default function DashboardPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [stats, setStats] = useState({
     employees: 0,
-    generalLoans: 0,
+    medicalLoans: 0,
+    personalLoans: 0,
     deathLoans: 0,
-    requests: 0,
   });
   const [availableYears, setAvailableYears] = useState<string[]>([]);
   const [filterYear, setFilterYear] = useState('all');
@@ -45,9 +45,9 @@ export default function DashboardPage() {
         setAvailableYears((res.years ?? []).map((y) => String(y)));
         setStats({
           employees: res.totalMembers ?? 0,
-          generalLoans: res.activeGeneralLoansCount ?? 0,
+          medicalLoans: res.medicalLoansCount ?? 0,
+          personalLoans: res.personalLoansCount ?? 0,
           deathLoans: res.deathLoansCount ?? 0,
-          requests: res.pendingRequestsCount ?? 0,
         });
       } catch {
         // Handled globally by apiRequest error popup + console diagnostics
@@ -116,11 +116,11 @@ export default function DashboardPage() {
           </Link>
         </div>
         <div className="col-sm-6 col-xl-3">
-          <Link href={`/loans?year=${filterYear}`} className="text-decoration-none h-100 d-block">
+          <Link href={`/loans?tab=medical&year=${filterYear}`} className="text-decoration-none h-100 d-block">
             <StatCard
-              label="General Loans"
-              value={stats.generalLoans}
-              helper="Medical, personal & education"
+              label="Medical Loans"
+              value={stats.medicalLoans}
+              helper="Medical assistance issued"
               tone="emerald"
               icon={
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -132,7 +132,7 @@ export default function DashboardPage() {
           </Link>
         </div>
         <div className="col-sm-6 col-xl-3">
-          <Link href={`/loans?year=${filterYear}`} className="text-decoration-none h-100 d-block">
+          <Link href={`/loans?tab=death&year=${filterYear}`} className="text-decoration-none h-100 d-block">
             <StatCard
               label="Death & Funeral Grants"
               value={stats.deathLoans}
@@ -147,22 +147,9 @@ export default function DashboardPage() {
           </Link>
         </div>
         <div className="col-sm-6 col-xl-3">
-          <Link
-            href={user.role === 'ADMIN' ? '/requests' : '/employees'}
-            className="text-decoration-none h-100 d-block"
-          >
-            <StatCard
-              label="Pending Approvals"
-              value={stats.requests}
-              helper={user.role === 'ADMIN' ? 'Awaiting admin review' : 'Queued change requests'}
-              tone="amber"
-              icon={
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" />
-                  <polyline points="12 6 12 12 16 14" />
-                </svg>
-              }
-            />
+          <Link href={`/loans?tab=personal&year=${filterYear}`} className="text-decoration-none h-100 d-block">
+            <StatCard label="Personal Loans" value={stats.personalLoans} helper="Personal loans issued" tone="amber"
+              icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V3h8v4M3 12h18"/></svg>} />
           </Link>
         </div>
       </div>

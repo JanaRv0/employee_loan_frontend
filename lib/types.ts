@@ -39,6 +39,21 @@ export interface LoanItem {
   fundingType?: { fundingName: string };
   toWhom?: string;
   dueAmount?: string;
+  recipientType?: string | null;
+  deathCertificateId?: string | null;
+}
+
+export interface LoanDefinitions {
+  loans: Array<{ id: number; loanName: string; maxAmount: string }>;
+  fundingTypes: Array<{ id: number; fundingName: string; maxAmount: string }>;
+}
+
+export interface DeathLoanPayment {
+  id: number;
+  amount: string;
+  datePaid: string;
+  entryType: 'PAYMENT' | 'LEGACY_BALANCE';
+  createdBy?: { id: number; fullName: string } | null;
 }
 
 export interface DashboardStats {
@@ -46,5 +61,7 @@ export interface DashboardStats {
   years: number[];
   totalMembers: number;
   activeGeneralLoansCount: number;
+  medicalLoansCount: number;
+  personalLoansCount: number;
   deathLoansCount: number;
 }

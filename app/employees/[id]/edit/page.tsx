@@ -87,8 +87,8 @@ export default function EditEmployeePage() {
       </div>
 
       {form ? (
-        <form className="panel-card p-4 d-grid gap-3" onSubmit={onSubmit}>
-          <div className="row g-3">
+        <form className="panel-card employee-form-panel p-4 p-lg-5 d-grid gap-4" onSubmit={onSubmit}>
+          <div className="row g-4 loan-form-grid">
             <EmployeeFields form={form} onChange={setForm} />
             <div className="col-md-6">
               <label className="form-label">Marital Status</label>

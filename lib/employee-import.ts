@@ -73,6 +73,8 @@ export function rowsToDrafts(rows: string[][]): Partial<EmployeeDraft>[] {
       if (columns[i] >= 0) draft[key] = (row[columns[i]] ?? '').trim();
     });
     if (draft.marriedStatus) draft.marriedStatus = draft.marriedStatus.toUpperCase();
+    if (draft.department) draft.department = draft.department.toUpperCase();
+    if (draft.faculty) draft.faculty = draft.faculty.toUpperCase();
     if (draft.gender) draft.gender = draft.gender.toUpperCase();
     return draft as Partial<EmployeeDraft>;
   });
