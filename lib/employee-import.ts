@@ -146,8 +146,28 @@ export function employeeErrors(draft: Partial<EmployeeDraft>): Partial<Record<Im
   return errors;
 }
 
-export function validateImport(draft: Partial<EmployeeDraft>): string | null {
+export function importErrors(draft: Partial<EmployeeDraft>): string[] {
   const errors = Object.values(employeeErrors(draft));
   if (draft.photoUrl && !/^(https?:\/\/|\/uploads\/employees\/)/i.test(draft.photoUrl)) errors.push('Photo URL must be an HTTP(S) URL or an existing /uploads/employees/ path.');
+  return errors;
+}
+
+export function validateImport(draft: Partial<EmployeeDraft>): string | null {
+  const errors = importErrors(draft);
   return errors.length ? errors.join(' ') : null;
+}
+
+export function bulkIssues(drafts: Partial<EmployeeDraft>[]): string[][] {
+  const counts = (key: 'nicNumber' | 'employeeId') => {
+    const values = new Map<string, number>();
+    for (const draft of drafts) { const value = draft[key]?.trim(); if (value) values.set(value, (values.get(value) ?? 0) + 1); }
+    return values;
+  };
+  const nics = counts('nicNumber'); const ids = counts('employeeId');
+  return drafts.map((draft) => {
+    const errors = importErrors(draft);
+    if ((nics.get(draft.nicNumber?.trim() ?? '') ?? 0) > 1) errors.push('NIC appears more than once in this file. Correct it or remove the extra row.');
+    if ((ids.get(draft.employeeId?.trim() ?? '') ?? 0) > 1) errors.push('Employee Number appears more than once in this file.');
+    return errors;
+  });
 }

@@ -147,35 +147,8 @@ export default function NewEmployeePage() {
       </div>
 
       {mode === 'single' ? (
-        <form className="panel-card employee-form-panel p-4 p-lg-5 d-grid gap-4" onSubmit={onSingleSubmit}>
-          <div className="row g-4 loan-form-grid">
-            <EmployeeFields form={form} onChange={setForm} />
-            <div className="col-md-6">
-              <label className="form-label">Marital Status</label>
-              <select className="form-select" value={form.marriedStatus ?? ''} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
-                <option value="">Not specified</option>
-                <option value="SINGLE">Single</option>
-                <option value="MARRIED">Married</option>
-                <option value="DIVORCED">Divorced</option>
-                <option value="WIDOWED">Widowed</option>
-              </select>
-              <div className="form-text">SINGLE, MARRIED, DIVORCED or WIDOWED.</div>
-            </div>
-            <div className="col-md-6">
-              <label className="form-label">Photo File (PNG / JPG / WEBP, auto-compressed &lt; 1 MB)</label>
-              <input className="form-control" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoChange} type="file" />
-              <div className="form-text">Photos are automatically resized and compressed under 1 MB before upload.</div>
-            </div>
-          </div>
-
-          {form.photoUrl ? (
-            <div className="d-flex align-items-center gap-3">
-              <img alt="Preview" src={form.photoUrl} className="employee-photo-preview" />
-              <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setForm({ ...form, photoUrl: '' })}>
-                Remove Photo
-              </button>
-            </div>
-          ) : null}
+        <form className="panel-card employee-form-panel p-4 d-grid gap-4" onSubmit={onSingleSubmit}>
+          <EmployeeFields form={form} onChange={setForm} onPhotoChange={handlePhotoChange} />
 
           <div className="d-flex justify-content-end gap-2">
             <Link href="/employees" className="btn btn-outline-secondary" role="button">

@@ -52,6 +52,24 @@ const navItems: NavItem[] = [
     ),
   },
   {
+    href: '/loan-management',
+    label: 'Loan Management',
+    section: 'admin',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M4 6h16M4 12h16M4 18h16" /><circle cx="8" cy="6" r="2" /><circle cx="16" cy="12" r="2" /><circle cx="10" cy="18" r="2" />
+      </svg>
+    ),
+  },
+  {
+    href: '/audit-logs',
+    label: 'Audit Logs',
+    section: 'admin',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5" /></svg>
+    ),
+  },
+  {
     href: '/requests',
     label: 'Change Requests',
     section: 'admin',
@@ -79,6 +97,8 @@ function getPageLabel(pathname: string | null): string {
   if (pathname.startsWith('/dashboard')) return 'Dashboard';
   if (pathname.startsWith('/employees/new')) return 'Add Employee';
   if (pathname.startsWith('/employees')) return 'Employee Directory';
+  if (pathname.startsWith('/loan-management')) return 'Loan Management';
+  if (pathname.startsWith('/audit-logs')) return 'Audit Logs';
   if (pathname.startsWith('/loans')) return 'Loans & Grants';
   if (pathname.startsWith('/requests')) return 'Change Requests';
   if (pathname.startsWith('/users')) return 'System Users';
@@ -114,7 +134,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
   const overviewItems = navItems.filter((item) => item.section === 'overview');
   const adminItems = navItems.filter((item) => item.section === 'admin');
-  const showAdminSection = !isLoaded || user?.role === 'ADMIN';
+  const showAdminSection = isLoaded && user?.role === 'ADMIN';
 
   return (
     <div className="app-shell d-lg-flex min-vh-100">

@@ -17,7 +17,7 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
   const [historyLoanId, setHistoryLoanId] = useState<number | null>(null);
   const [filterYear, setFilterYear] = useState('all');
 
-  useEffect(() => {
+  function loadEmployee() {
     apiRequest<Employee>(`/employees/${id}`)
       .then((result) => {
         setEmployee(result);
@@ -31,7 +31,8 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
         setEmployee(null);
         setError(err instanceof Error ? err.message : 'Failed to load employee profile.');
       });
-  }, [id]);
+  }
+  useEffect(loadEmployee, [id]);
 
   // Extract unique years from history for the filter dropdown
   const availableYears = Array.from(
@@ -130,7 +131,7 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
           { header: 'History', render: (row) => row.fundingType ? <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setHistoryLoanId(row.id)}>View more</button> : '-' },
         ]}
       />
-      {historyLoanId !== null ? <DeathLoanHistory loanId={historyLoanId} onClose={() => setHistoryLoanId(null)} /> : null}
+      {historyLoanId !== null ? <DeathLoanHistory loanId={historyLoanId} onChanged={loadEmployee} onClose={() => setHistoryLoanId(null)} /> : null}
     </AppShell>
   );
 }

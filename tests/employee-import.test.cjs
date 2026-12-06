@@ -19,7 +19,7 @@ catalogue._compile(ts.transpileModule(fs.readFileSync(catalogueFilename, 'utf8')
 const originalRequire = helper.require.bind(helper);
 helper.require = (request) => request === './employee-designations' ? catalogue.exports : originalRequire(request);
 helper._compile(compiled, filename);
-const { parseCsv, rowsToDrafts, mergeEmployee, validateImport, calculateRetirement, employeeErrors } = helper.exports;
+const { parseCsv, rowsToDrafts, mergeEmployee, validateImport, calculateRetirement, employeeErrors, bulkIssues } = helper.exports;
 
 const incoming = rowsToDrafts(parseCsv(fs.readFileSync(path.resolve(__dirname, '../public/templates/employee-bulk-upload.csv'), 'utf8')))[0];
 const existing = { ...incoming, id: 42, fullName: 'Old Name', marriedStatus: 'MARRIED', department: 'Old Department', photoUrl: '/uploads/employees/old.png', dateOfRetirement: '2050-05-15' };
@@ -181,4 +181,26 @@ test('DOB changes recalculate retirement and clearing DOB clears retirement', ()
   const changed = mergeEmployee(existing, { ...incoming, dob: '' }, { dob: 'new' });
   assert.equal(changed.dateOfRetirement, '');
   assert.equal(validateImport(changed), null);
+});
+
+test('bulk review reports every invalid row and every duplicate at once', () => {
+  const rows = [
+    { employeeId: 'EMP-1', nicNumber: 'short', email: 'bad-email', phoneNumber: 'letters' },
+    { employeeId: 'EMP-2', nicNumber: '199012345678', gender: 'INVALID' },
+    { employeeId: 'EMP-2', nicNumber: '199012345678' },
+    { employeeId: 'EMP-4', nicNumber: '199012345679' },
+  ];
+  const issues = bulkIssues(rows);
+  assert.equal(issues.length, 4);
+  assert.ok(issues[0].some((error) => error.includes('NIC')));
+  assert.ok(issues[0].some((error) => error.includes('Email')));
+  assert.ok(issues[0].some((error) => error.includes('Phone')));
+  assert.ok(issues[1].some((error) => error.includes('Gender')));
+  assert.ok(issues[1].some((error) => error.includes('more than once')));
+  assert.ok(issues[2].some((error) => error.includes('more than once')));
+  assert.deepEqual(issues[3], []);
+  rows[0] = { employeeId: 'EMP-1', nicNumber: '199012345680' };
+  rows[1] = { employeeId: 'EMP-2', nicNumber: '199012345681' };
+  rows[2] = { employeeId: 'EMP-3', nicNumber: '199012345678' };
+  assert.ok(bulkIssues(rows).every((errors) => errors.length === 0));
 });

@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
-import { compressAndValidateImage, formatBytes, getPhotoUrl } from '@/lib/image-utils';
+import { compressAndValidateImage, formatBytes } from '@/lib/image-utils';
 import type { Employee } from '@/lib/types';
 import { EmployeeFields } from '@/components/employee-fields';
 import { calculateRetirement, employeeErrors } from '@/lib/employee-import';
@@ -87,30 +87,8 @@ export default function EditEmployeePage() {
       </div>
 
       {form ? (
-        <form className="panel-card employee-form-panel p-4 p-lg-5 d-grid gap-4" onSubmit={onSubmit}>
-          <div className="row g-4 loan-form-grid">
-            <EmployeeFields form={form} onChange={setForm} />
-            <div className="col-md-6">
-              <label className="form-label">Marital Status</label>
-              <select className="form-select" value={form.marriedStatus ?? ''} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
-                <option value="">Not specified</option>
-                <option value="SINGLE">Single</option>
-                <option value="MARRIED">Married</option>
-                <option value="DIVORCED">Divorced</option>
-                <option value="WIDOWED">Widowed</option>
-              </select>
-              <div className="form-text">SINGLE, MARRIED, DIVORCED or WIDOWED.</div>
-            </div>
-            <div className="col-md-6">
-              <label className="form-label">Photo File (PNG / JPG / WEBP, auto-compressed &lt; 1 MB)</label>
-              <input className="form-control" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoChange} type="file" />
-              <div className="form-text">Photos are automatically resized and compressed under 1 MB before upload.</div>
-            </div>
-          </div>
-
-          {form.photoUrl ? (
-            <img alt="Preview" src={getPhotoUrl(form.photoUrl, form.fullName ?? 'Employee')} className="employee-photo-preview" />
-          ) : null}
+        <form className="panel-card employee-form-panel p-4 d-grid gap-4" onSubmit={onSubmit}>
+          <EmployeeFields form={form} onChange={setForm} onPhotoChange={handlePhotoChange} />
 
           <div className="d-flex justify-content-end gap-2">
             <button className="btn btn-outline-secondary" onClick={() => router.back()} type="button">

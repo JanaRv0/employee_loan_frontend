@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import type { LoanDefinitions } from '@/lib/types';
+import { AmountInput } from './amount-input';
 
 export function LoanLimits({ definitions, onSaved, onError }: {
   definitions: LoanDefinitions; onSaved: () => void; onError: (message: string) => void;
 }) {
   return <div className="panel-card p-4">
-    <h2 className="h5 fw-bold">Maximum Loan Amounts</h2>
-    <p className="text-secondary">Set the maximum for new loans and death benefits. Existing death benefits keep their original paid and remaining amounts.</p>
+    <h2 className="h5 fw-bold">Set limits</h2>
+    <p className="text-secondary small">Changes apply to new loans.</p>
     <div className="table-responsive"><table className="table align-middle">
       <thead><tr><th>Type</th><th>Category</th><th>Maximum amount (LKR)</th></tr></thead>
       <tbody>
@@ -39,7 +40,7 @@ function LimitRow({ kind, id, name, maximum, onSaved, onError }: {
   }
   return <tr><th scope="row">{name}</th><td>{kind === 'general' ? 'General loan' : 'Death benefit / funding'}</td>
     <td><form onSubmit={save} className="d-flex gap-2">
-      <input aria-label={`Maximum for ${name}`} className="form-control" type="number" min="0.01" max="9999999999.99" step="0.01" required value={value} onChange={(event) => setValue(event.target.value)} disabled={busy} />
+      <AmountInput label={`Maximum for ${name}`} value={value} onValueChange={setValue} maximum="9999999999.99" disabled={busy} />
       <button className="btn btn-dark" type="submit" disabled={busy || !valid}>{busy ? 'Saving...' : 'Save'}</button>
     </form></td></tr>;
 }

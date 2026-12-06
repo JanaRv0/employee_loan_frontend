@@ -4,30 +4,41 @@ import { useState } from 'react';
 import { readSheet } from 'read-excel-file/browser';
 import { apiRequest } from '@/lib/api';
 import { getAuthUser } from '@/lib/auth';
-import { calculateRetirement, employeeFormatHelp, importFields, mergeEmployee, parseCsv, rowsToDrafts, validateImport } from '@/lib/employee-import';
+import { bulkIssues, calculateRetirement, employeeFormatHelp, importErrors, importFields, mergeEmployee, parseCsv, rowsToDrafts } from '@/lib/employee-import';
 import type { EmployeeDraft, ImportChoices, ImportField } from '@/lib/employee-import';
 import type { Employee } from '@/lib/types';
 import { employeeDesignations } from '@/lib/employee-designations';
+import { Modal } from './modal';
+import { EmployeeFields } from './employee-fields';
 
 interface ReviewRow {
-  line: number;
-  incoming: Partial<EmployeeDraft>;
-  existing: Employee | null;
-  choices: ImportChoices;
-  reviewed: boolean;
+  line: number; incoming: Partial<EmployeeDraft>; existing: Employee | null;
+  choices: ImportChoices; reviewed: boolean; serverError?: string;
 }
 
 export function EmployeeBulkImport({ onError, onMessage }: {
-  onError: (message: string) => void;
-  onMessage: (message: string) => void;
+  onError: (message: string) => void; onMessage: (message: string) => void;
 }) {
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
+  const [notice, setNotice] = useState('');
+  const [fileError, setFileError] = useState('');
   const [needsReload, setNeedsReload] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'issues' | 'review'>('all');
+  const [search, setSearch] = useState('');
+  const [editingLine, setEditingLine] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState<Partial<EmployeeDraft>>({});
+  const [editError, setEditError] = useState('');
+  const [reviewLine, setReviewLine] = useState<number | null>(null);
   const isAdmin = getAuthUser()?.role === 'ADMIN';
+  const drafts = rows.map((row) => mergeEmployee(row.existing, row.incoming, row.choices));
+  const issues = bulkIssues(drafts).map((errors, index) => [...errors, ...(rows[index].serverError ? [rows[index].serverError!] : [])]);
+  const invalid = issues.filter((errors) => errors.length > 0).length;
   const pending = rows.filter((row) => row.existing && !row.reviewed).length;
-
+  const ready = rows.filter((row, index) => !issues[index].length && row.reviewed).length;
+  const editingRow = rows.find((row) => row.line === editingLine);
+  const reviewing = rows.find((row) => row.line === reviewLine);
   function downloadFormatGuide() {
     const content = [
       'EMPLOYEE BULK UPLOAD: FORMAT AND REJECTION REASONS',
@@ -52,177 +63,141 @@ export function EmployeeBulkImport({ onError, onMessage }: {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+
   function choose(line: number, key: ImportField, value: 'old' | 'new') {
-    setRows((current) => current.map((row) => row.line === line
-      ? { ...row, choices: { ...row.choices, [key]: value }, reviewed: false } : row));
+    setRows((current) => current.map((row) => row.line === line ? { ...row, choices: { ...row.choices, [key]: value }, reviewed: false, serverError: undefined } : row));
+  }
+
+  async function lookup(nics: string[]) {
+    const valid = [...new Set(nics.filter((nic) => nic.length >= 10 && nic.length <= 12))];
+    if (!valid.length) return new Map<string, Employee>();
+    const result = await apiRequest<{ employees: Employee[] }>('/employees/bulk-preview', { method: 'POST', body: JSON.stringify({ nicNumbers: valid }) });
+    return new Map(result.employees.map((employee) => [employee.nicNumber, employee]));
   }
 
   async function loadFile(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setBusy(true); setRows([]); setNeedsReload(false); onError(''); onMessage('');
+    const file = event.target.files?.[0]; if (!file) return;
+    setBusy(true); setRows([]); setNeedsReload(false); setFileError(''); setNotice(''); setSearch(''); setFilter('all'); onError(''); onMessage('');
     try {
       let cells: string[][];
       if (file.name.toLowerCase().endsWith('.csv')) cells = parseCsv(await file.text());
-      else if (file.name.toLowerCase().endsWith('.xlsx')) {
-        cells = (await readSheet(file)).map((row) => row.map((cell) =>
-          cell instanceof Date ? cell.toISOString().slice(0, 10) : String(cell ?? '').trim()));
-      } else throw new Error('Please upload a CSV or XLSX file.');
-      const drafts = rowsToDrafts(cells);
-      if (!drafts.length) throw new Error('The file has no employee rows.');
-      if (drafts.length > 1000) throw new Error('Upload a maximum of 1,000 employees per file.');
-      const seen = new Set<string>();
-      for (const [index, draft] of drafts.entries()) {
-        const nic = draft.nicNumber ?? '';
-        if (nic.length < 10 || nic.length > 12) throw new Error(`Row ${index + 2}: NIC must be between 10 and 12 characters.`);
-        if (seen.has(nic)) throw new Error(`Row ${index + 2}: NIC ${nic} appears more than once in this file. Keep one row per employee.`);
-        seen.add(nic);
+      else if (file.name.toLowerCase().endsWith('.xlsx')) cells = (await readSheet(file)).map((row) => row.map((cell) => cell instanceof Date ? cell.toISOString().slice(0, 10) : String(cell ?? '').trim()));
+      else throw new Error('Choose a CSV or XLSX file.');
+      const incoming = rowsToDrafts(cells);
+      if (!incoming.length) throw new Error('This file has no employee rows.');
+      if (incoming.length > 1000) throw new Error('Upload a maximum of 1,000 employees per file.');
+      setProgress('Checking employee records...');
+      const existing = await lookup(incoming.map((draft) => draft.nicNumber ?? ''));
+      setRows(incoming.map((draft, index) => {
+        const match = existing.get(draft.nicNumber ?? '') ?? null;
+        return { line: index + 2, incoming: draft, existing: match, choices: {}, reviewed: !match };
+      }));
+      setNotice(`${file.name} loaded. Fix issues and review matching NICs, then continue.`);
+    } catch (error) { setFileError(error instanceof Error ? error.message : 'Unable to read this file.'); }
+    finally { setBusy(false); setProgress(''); event.target.value = ''; }
+  }
+
+  function edit(row: ReviewRow) {
+    setEditDraft(mergeEmployee(row.existing, row.incoming, row.choices)); setEditingLine(row.line); setEditError('');
+  }
+
+  async function saveCorrections(event: React.FormEvent) {
+    event.preventDefault(); if (!editingRow || busy) return;
+    setBusy(true); setEditError('');
+    try {
+      const incoming = { ...editDraft, nicNumber: editDraft.nicNumber?.trim(), employeeId: editDraft.employeeId?.trim(), dateOfRetirement: calculateRetirement(editDraft.dob ?? '') };
+      const matches = await lookup([incoming.nicNumber ?? '']);
+      const match = matches.get(incoming.nicNumber ?? '') ?? null;
+      if (editingRow.existing && (!match || match.id !== editingRow.existing.id)) {
+        throw new Error('This matching employee changed in the database. Reload the file to review the latest record.');
       }
-      setProgress(`Checking ${drafts.length} employee(s)...`);
-      const { employees } = await apiRequest<{ employees: Employee[] }>('/employees/bulk-preview', {
-        method: 'POST', body: JSON.stringify({ nicNumbers: drafts.map((draft) => draft.nicNumber) }),
-      });
-      const byNic = new Map(employees.map((employee) => [employee.nicNumber, employee]));
-      const review: ReviewRow[] = drafts.map((incoming, index) => {
-        const existing = byNic.get(incoming.nicNumber!) ?? null;
-        return { line: index + 2, incoming, existing, choices: {}, reviewed: !existing };
-      });
-      setRows(review);
-      const matches = review.filter((row) => row.existing).length;
-      onMessage(`Loaded ${review.length} employee(s): ${review.length - matches} new, ${matches} matching NIC(s) to review.`);
-    } catch (error) {
-      onError(error instanceof Error ? error.message : 'Unable to read this file.');
-    } finally {
-      setBusy(false); setProgress(''); event.target.value = '';
-    }
+      const same = Boolean(match && match.id === editingRow.existing?.id);
+      const choices: ImportChoices = same ? Object.fromEntries(importFields.map(([key]) => [key, 'new'])) : {};
+      setRows((current) => current.map((row) => row.line === editingRow.line ? { ...row, incoming, existing: match, choices, reviewed: !match, serverError: undefined } : row));
+      setEditingLine(null);
+    } catch (error) { setEditError(error instanceof Error ? error.message : 'Unable to check the corrected row.'); }
+    finally { setBusy(false); }
   }
 
   async function save() {
-    if (busy || needsReload || pending || !rows.length) return;
-    onError(''); onMessage('');
-    // Validate every selected result before saving the first employee.
-    const payloads = rows.map((row) => mergeEmployee(row.existing, row.incoming, row.choices));
-    const employeeIds = new Set<string>();
-    for (const [index, payload] of payloads.entries()) {
-      const error = validateImport(payload);
-      if (error) { onError(`Row ${rows[index].line}: ${error}`); return; }
-      if (employeeIds.has(payload.employeeId!)) {
-        onError(`Row ${rows[index].line}: Employee ID ${payload.employeeId} is selected more than once.`); return;
-      }
-      employeeIds.add(payload.employeeId!);
-    }
-    setBusy(true);
-    let saved = 0;
+    if (busy || needsReload || invalid || pending || !rows.length) return;
+    setBusy(true); setNotice(''); setFileError(''); onError(''); onMessage('');
     try {
       setProgress(`Saving ${rows.length} employee(s)...`);
       const { results } = await apiRequest<{ results: Array<{ success: boolean; message?: string }> }>('/employees/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ rows: rows.map((row, index) => ({
-          existingId: row.existing?.id,
-          employee: { ...payloads[index], photoUrl: payloads[index].photoUrl || undefined,
-            dateOfRetirement: payloads[index].dateOfRetirement || undefined },
-        })) }),
+        method: 'POST', body: JSON.stringify({ rows: rows.map((row, index) => ({ existingId: row.existing?.id, employee: {
+          ...drafts[index], photoUrl: drafts[index].photoUrl || undefined, dateOfRetirement: drafts[index].dateOfRetirement || undefined,
+        } })) }),
       });
-      saved = results.filter((result) => result.success).length;
-      // Remove completed rows so a retry cannot create duplicate requests or records.
-      setRows((current) => current.slice(saved));
-      const rejected = results.find((result) => !result.success);
-      if (rejected) {
-        onError(`Row ${rows[saved].line}: ${rejected.message ?? 'Unable to save employee.'} ${saved} row(s) completed; remaining rows are kept for retry.`);
-        return;
-      }
-      onMessage(isAdmin ? `Saved ${saved} employee(s).` : `Submitted ${saved} employee change request(s) for administrator approval.`);
+      const completed = new Set(rows.filter((_row, index) => results[index]?.success).map((row) => row.line));
+      const messages = new Map(rows.map((row, index) => [row.line, results[index]?.success ? undefined : results[index]?.message || 'This row was not processed. Review and retry.']));
+      setRows((current) => current.filter((row) => !completed.has(row.line)).map((row) => ({ ...row, serverError: messages.get(row.line) })));
+      const remaining = rows.length - completed.size;
+      setNotice(`${completed.size} ${isAdmin ? 'employee(s) saved' : 'request(s) submitted for approval'}.${remaining ? ` ${remaining} row(s) need correction below.` : ' Upload complete.'}`);
+      if (remaining) setFilter('issues');
     } catch (error) {
       setNeedsReload(true);
-      onError(`${error instanceof Error ? error.message : 'Unable to confirm the upload result.'} Check the directory or pending requests before uploading again; some rows may have saved.`);
+      setFileError(`${error instanceof Error ? error.message : 'Upload status could not be confirmed.'} Check saved employees or pending requests before uploading the remaining rows again.`);
     } finally { setBusy(false); setProgress(''); }
   }
 
-  return (
-    <div className="d-grid gap-4">
-      <div className="panel-card p-4">
-        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-          <h2 className="h5 fw-bold mb-0">Bulk Employee Upload</h2>
-          <div className="d-flex flex-wrap gap-2">
-            <a className="btn btn-outline-secondary" href="/templates/employee-bulk-upload.csv" download>Download CSV Template</a>
-            <button className="btn btn-outline-secondary" type="button" onClick={downloadFormatGuide}>Download Format Guide</button>
-          </div>
-        </div>
-        <p className="text-secondary">Upload a CSV or XLSX file with up to 1,000 employees using the template headers. Use YYYY-MM-DD dates and keep NIC numbers and employee IDs as text. The template contains one fictional example row; replace it with your employees.</p>
-        <p className="small text-secondary">Employee Number is the first CSV column (employeeId). NIC: 10–12 characters. Phone: up to 10 digits. Email: a valid address. Grade: free text. Gender: MALE, FEMALE or OTHER. Designation: use a listed code or type your custom title in the same designation column. Retirement is DOB + 60 years when DOB is supplied; otherwise it stays blank.</p>
-        <details className="mb-3">
-          <summary className="fw-semibold">Column formats and rejection reasons</summary>
-          <div className="table-responsive mt-2"><table className="table table-sm">
-            <thead><tr><th>CSV column</th><th>Format / validation</th></tr></thead>
-            <tbody>{Object.entries(employeeFormatHelp).map(([key, help]) => <tr key={key}><td><code>{key}</code></td><td>{help}</td></tr>)}</tbody>
-          </table></div>
-          <p className="small">Only Employee Number and NIC Number are required. All other details can be left blank and stored as NULL; supplied values must follow the formats above. For a custom designation, enter its actual title in the designation column. For existing records, select old or uploaded values separately; a selected blank clears that optional field. Invalid rows show the reason in the preview and cannot be saved. Repeated NICs in one file and duplicate employee numbers are rejected. Photo URL is optional and must be an HTTP(S) URL or an existing /uploads/employees/ path.</p>
-          <details><summary>Suggested designation codes</summary><ul className="small mt-2">{employeeDesignations.filter((value) => value !== 'OTHER').map((value) => <li key={value}><code>{value}</code></li>)}</ul></details>
-        </details>
-        <input aria-label="Employee CSV or Excel file" className="form-control" accept=".csv,.xlsx" disabled={busy} onChange={loadFile} type="file" />
-        <div className="form-text mt-2">Matching NICs are reviewed below. Keep old values or select uploaded values separately for each field. {isAdmin ? 'Saving applies your selections.' : 'Your changes will be submitted for administrator approval.'}</div>
-        {progress ? <p role="status" className="mt-3 mb-0">{progress}</p> : null}
+  const visible = rows.map((row, index) => ({ row, draft: drafts[index], errors: issues[index] })).filter(({ row, draft, errors }) => {
+    if (filter === 'issues' && !errors.length) return false;
+    if (filter === 'review' && (!row.existing || row.reviewed)) return false;
+    return `${draft.fullName ?? ''} ${draft.employeeId ?? ''} ${draft.nicNumber ?? ''}`.toLowerCase().includes(search.toLowerCase());
+  });
+
+  return <div className="d-grid gap-4">
+    <div className="panel-card p-4">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3"><h2 className="h5 fw-bold mb-0">Bulk upload</h2>
+        <div className="d-flex flex-wrap gap-2"><a className="btn btn-outline-secondary btn-sm" href="/templates/employee-bulk-upload.csv" download>CSV template</a><button className="btn btn-outline-secondary btn-sm" type="button" onClick={downloadFormatGuide}>Format guide</button></div>
       </div>
-
-      {rows.length ? <>
-        <div className="panel-card p-4">
-          <h2 className="h5 fw-bold">Upload Preview</h2>
-          <div className="table-responsive">
-            <table className="table table-sm align-middle">
-              <thead><tr><th>Row</th><th>Name</th><th>NIC</th><th>Employee ID</th><th>Action</th><th>Validation</th></tr></thead>
-              <tbody>{rows.map((row) => {
-                const result = mergeEmployee(row.existing, row.incoming, row.choices);
-                return <tr key={row.line}>
-                  <td>{row.line}</td><td>{result.fullName || result.employeeId}</td><td>{result.nicNumber}</td><td>{result.employeeId}</td>
-                  <td>{row.existing ? (row.reviewed ? 'Update reviewed' : 'Review existing employee below') : 'Create new employee'}</td>
-                  <td>{validateImport(result) ?? 'Ready'}</td>
-                </tr>;
-              })}</tbody>
-            </table>
-          </div>
-        </div>
-
-        {rows.filter((row) => row.existing).map((row) => <div className="panel-card p-4" key={row.line}>
-          <h2 className="h5 fw-bold">Existing employee: {row.existing!.fullName || row.existing!.employeeId}</h2>
-          <p className="text-secondary">Row {row.line} · NIC {row.existing!.nicNumber}. Old values are selected initially. Choose each field, then confirm your review.</p>
-          <div className="table-responsive">
-            <table className="table align-middle">
-              <thead><tr><th>Field</th><th>Old value</th><th>Uploaded value</th><th>Value to keep</th></tr></thead>
-              <tbody>{importFields.map(([key, label]) => {
-                const oldValue = String(row.existing![key] ?? '');
-                const result = mergeEmployee(row.existing, row.incoming, row.choices);
-                const newValue = key === 'dateOfRetirement' ? calculateRetirement(result.dob ?? '') : String(row.incoming[key] ?? '');
-                const selected = row.choices[key] ?? 'old';
-                return <tr key={key}>
-                  <th scope="row">{label}</th>
-                  <td style={{ maxWidth: 280, overflowWrap: 'anywhere' }}>{oldValue || '(empty)'}</td>
-                  <td style={{ maxWidth: 280, overflowWrap: 'anywhere' }}>{newValue || '(empty)'}</td>
-                  <td>{key === 'dateOfRetirement' ? 'Automatic: selected DOB + 60 years' : key === 'nicNumber' ? 'Matching NIC' : oldValue === newValue ? 'Same value' :
-                    <fieldset disabled={busy} className="d-flex gap-3">
-                      <legend className="visually-hidden">{label} value to keep for NIC {row.existing!.nicNumber}</legend>
-                      {(['old', 'new'] as const).map((value) => <label key={value} className="text-nowrap">
-                        <input type="radio" name={`row-${row.line}-${key}`} checked={selected === value} onChange={() => choose(row.line, key, value)} /> {value === 'old' ? 'Keep old' : 'Use new'}
-                      </label>)}
-                    </fieldset>}
-                  </td>
-                </tr>;
-              })}</tbody>
-            </table>
-          </div>
-          <button className={`btn ${row.reviewed ? 'btn-outline-success' : 'btn-outline-dark'}`} type="button" disabled={busy || row.reviewed}
-            onClick={() => setRows((current) => current.map((item) => item.line === row.line ? { ...item, reviewed: true } : item))}>
-            {row.reviewed ? 'Review confirmed' : 'Confirm selections for this employee'}
-          </button>
-        </div>)}
-        <div className="panel-card p-4">
-          {pending ? <p role="status">Review and confirm {pending} matching employee(s) before saving.</p> : null}
-          {needsReload ? <p role="alert">Upload status could not be confirmed. Check saved employees or pending requests, then upload the remaining rows again.</p> : null}
-          <button className="btn btn-dark" type="button" disabled={busy || needsReload || pending > 0} onClick={save}>
-            {busy ? 'Processing...' : isAdmin ? `Save ${rows.length} Employee(s)` : `Submit ${rows.length} Employee Request(s)`}
-          </button>
-          <p className="small text-secondary mt-2 mb-0">Rows save in order. If a row fails, completed rows are removed and the remaining rows stay available for retry.</p>
-        </div>
-      </> : null}
+      <div className="bulk-upload-flow mb-3"><span>1. Upload file</span><span>2. Review &amp; correct</span><span>3. Save employees</span></div>
+      <label className="bulk-file-drop"><span className="fw-semibold">Choose CSV or Excel file</span><span className="small text-secondary">Only Employee Number and NIC are required. Up to 1,000 rows.</span><input aria-label="Employee upload file" className="form-control mt-2" type="file" accept=".csv,.xlsx" disabled={busy} onChange={loadFile} /></label>
+      <details className="mt-3"><summary className="small text-secondary">Column formats</summary><div className="table-responsive mt-2"><table className="table table-sm"><tbody>{Object.entries(employeeFormatHelp).map(([key, help]) => <tr key={key}><td><code>{key}</code></td><td className="small">{help}</td></tr>)}</tbody></table></div></details>
+      {progress ? <p role="status" className="mt-3 mb-0">{progress}</p> : null}
+      {notice ? <div role="status" className="bulk-notice mt-3">{notice}</div> : null}
+      {fileError ? <div role="alert" className="alert alert-danger mt-3 mb-0">{fileError}</div> : null}
     </div>
-  );
+
+    {rows.length ? <>
+      <div className="bulk-summary"><div><strong>{rows.length}</strong><span>Employees</span></div><div className="text-success"><strong>{ready}</strong><span>Ready</span></div><div className="text-danger"><strong>{invalid}</strong><span>Need correction</span></div><div className="text-warning"><strong>{pending}</strong><span>NIC reviews</span></div></div>
+      <div className="panel-card p-3 p-md-4">
+        <div className="d-flex flex-wrap justify-content-between gap-3 mb-3"><div className="btn-group">{(['all', 'issues', 'review'] as const).map((value) => <button className={`btn btn-sm ${filter === value ? 'btn-dark' : 'btn-outline-secondary'}`} key={value} type="button" onClick={() => setFilter(value)}>{value === 'all' ? 'All rows' : value === 'issues' ? 'Errors' : 'NIC reviews'}</button>)}</div><input className="form-control bulk-search" aria-label="Find uploaded employee" placeholder="Search employee or NIC" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+        <div className="table-responsive"><table className="table align-middle bulk-review-table"><thead><tr><th>Row</th><th>Employee</th><th>Status / errors</th><th>Actions</th></tr></thead><tbody>
+          {visible.map(({ row, draft, errors }) => <tr key={row.line} className={errors.length ? 'bulk-row-error' : ''}><td className="text-secondary">{row.line}</td>
+            <td><div className="fw-semibold">{draft.fullName || draft.employeeId || 'Employee details missing'}</div><div className="small text-secondary">No: {draft.employeeId || '(missing)'}<br />NIC: {draft.nicNumber || '(missing)'}</div></td>
+            <td>{errors.length ? <><span className="bulk-status bulk-status-error">{errors.length} issue(s)</span><ul className="small text-danger mt-2 mb-0 ps-3">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul></> : row.existing && !row.reviewed ? <span className="bulk-status bulk-status-review">Review matching NIC</span> : <span className="bulk-status bulk-status-ready">{row.existing ? 'Ready to update' : 'Ready to create'}</span>}</td>
+            <td><div className="d-flex flex-wrap gap-2"><button className="btn btn-sm btn-outline-dark" type="button" disabled={busy} onClick={() => edit(row)}>Edit</button>{row.existing ? <button className="btn btn-sm btn-outline-secondary" type="button" disabled={busy} onClick={() => setReviewLine(row.line)}>Review</button> : null}<button className="btn btn-sm btn-link text-secondary" type="button" disabled={busy} onClick={() => setRows((current) => current.filter((item) => item.line !== row.line))}>Remove row</button></div></td>
+          </tr>)}
+          {!visible.length ? <tr><td colSpan={4} className="text-center text-secondary py-4">No rows in this view.</td></tr> : null}
+        </tbody></table></div>
+      </div>
+      <div className="bulk-save-bar panel-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-3"><div className="small text-secondary">{invalid || pending ? 'Correct all errors and confirm NIC reviews to continue.' : `${ready} employee(s) ready.`} Completed rows will not be submitted again.</div><button className="btn btn-dark" type="button" disabled={busy || needsReload || invalid > 0 || pending > 0} onClick={save}>{busy ? 'Saving...' : isAdmin ? `Continue - Save ${rows.length}` : `Continue - Submit ${rows.length}`}</button></div>
+    </> : null}
+
+    {editingRow ? <Modal title={`Correct employee - row ${editingRow.line}`} onClose={() => { if (!busy) setEditingLine(null); }}>
+      <form onSubmit={saveCorrections} className="d-grid gap-4 employee-form-panel bulk-editor">
+        {editingRow.serverError ? <div className="alert alert-warning small mb-0">{editingRow.serverError}</div> : null}
+        {importErrors(editDraft).length ? <div className="bulk-notice"><strong>Correct these fields:</strong><ul className="mb-0 mt-1 ps-3 small">{importErrors(editDraft).map((error, index) => <li key={index}>{error}</li>)}</ul></div> : null}
+        <EmployeeFields form={editDraft} onChange={setEditDraft} lockedFields={editingRow.existing ? ['nicNumber'] : []} />
+        <div><label className="form-label" htmlFor="bulk-photo-url">Photo URL</label><input id="bulk-photo-url" className="form-control" value={editDraft.photoUrl ?? ''} onChange={(event) => setEditDraft({ ...editDraft, photoUrl: event.target.value })} /></div>
+        {editError ? <p role="alert" className="text-danger small mb-0">{editError}</p> : null}
+        <div className="d-flex justify-content-end gap-2"><button className="btn btn-outline-secondary" type="button" disabled={busy} onClick={() => setEditingLine(null)}>Cancel</button><button className="btn btn-dark" type="submit" disabled={busy}>{busy ? 'Checking...' : 'Save corrections'}</button></div>
+      </form>
+    </Modal> : null}
+
+    {reviewing ? <Modal title={`NIC review - row ${reviewing.line}`} onClose={() => setReviewLine(null)}>
+      <p className="small text-secondary">{reviewing.existing!.fullName || reviewing.existing!.employeeId} - NIC {reviewing.existing!.nicNumber}. Choose the value to keep.</p>
+      <div className="table-responsive"><table className="table align-middle"><thead><tr><th>Field</th><th>Old</th><th>Uploaded</th><th>Keep</th></tr></thead><tbody>
+        {importFields.filter(([key]) => key !== 'nicNumber' && String(reviewing.existing![key] ?? '') !== String(reviewing.incoming[key] ?? '')).map(([key, label]) => {
+          const oldValue = String(reviewing.existing![key] ?? '');
+          const result = mergeEmployee(reviewing.existing, reviewing.incoming, reviewing.choices);
+          const newValue = key === 'dateOfRetirement' ? calculateRetirement(result.dob ?? '') : String(reviewing.incoming[key] ?? '');
+          return <tr key={key}><th className="small">{label}</th><td className="small">{oldValue || '(empty)'}</td><td className="small">{newValue || '(empty)'}</td><td>{key === 'dateOfRetirement' ? 'Automatic' : <div className="d-flex gap-3">{(['old', 'new'] as const).map((choice) => <label key={choice} className="small text-nowrap"><input type="radio" name={`review-${reviewing.line}-${key}`} checked={(reviewing.choices[key] ?? 'old') === choice} onChange={() => choose(reviewing.line, key, choice)} /> {choice === 'old' ? 'Old' : 'New'}</label>)}</div>}</td></tr>;
+        })}
+      </tbody></table></div>
+      <div className="text-end"><button className="btn btn-dark" type="button" onClick={() => { setRows((current) => current.map((row) => row.line === reviewing.line ? { ...row, reviewed: true } : row)); setReviewLine(null); }}>Confirm selections</button></div>
+    </Modal> : null}
+  </div>;
 }

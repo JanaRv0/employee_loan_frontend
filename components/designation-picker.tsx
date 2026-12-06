@@ -10,7 +10,7 @@ export function DesignationPicker({ id, value, onChange, error, describedBy }: {
   value: string;
   onChange: (value: string) => void;
   error?: string;
-  describedBy: string;
+  describedBy?: string;
 }) {
   const listId = useId();
   const [query, setQuery] = useState<string | null>(null);
