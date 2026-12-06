@@ -46,22 +46,22 @@ export default function LoginPage() {
         <div className="text-center mb-4">
           <div className="brand-mark brand-mark-xl mx-auto mb-3">
             <img
-              src="/assets/logo.png?v=2"
+              src="/assets/university-employees-union-jaffna.jpeg"
               className="brand-logo"
-              alt="University Logo"
+              alt="University Employees Union – Jaffna logo"
               onError={(e) => {
                 (e.target as HTMLImageElement).style.display = 'none';
               }}
             />
           </div>
           <div className="text-uppercase fw-bold small" style={{ color: '#a15c2a', letterSpacing: '0.09em', fontSize: '0.72rem' }}>
-            University Financial Suite
+            University Employees Union – Jaffna
           </div>
           <h1 className="fw-bold page-title mt-1 mb-2" style={{ fontSize: '1.65rem' }}>
-            Admin Portal Sign In
+            Employees Portal
           </h1>
           <p className="text-secondary small mb-0">
-            Manage employee profiles, loan records, and approval workflows securely.
+            Sign in to access your employee portal.
           </p>
         </div>
 

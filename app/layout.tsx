@@ -7,8 +7,8 @@ import { GlobalErrorPopup } from '@/components/global-error-popup';
 const manrope = Manrope({ subsets: ['latin'], display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'University Employees Loans',
-  description: 'University employee management and financial loan platform',
+  title: 'Employees Portal | University Employees Union – Jaffna',
+  description: 'University Employees Union – Jaffna employee portal for employee records, loans, and approvals.',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -131,19 +131,19 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
           <div className="d-flex align-items-center gap-3 overflow-hidden">
             <div className="brand-mark brand-mark-lg">
               <img
-                src="/assets/logo.png"
-                alt="University Logo"
+                src="/assets/university-employees-union-jaffna.jpeg"
+                alt="University Employees Union – Jaffna logo"
                 onError={(e) => {
                   (e.target as HTMLImageElement).style.display = 'none';
                 }}
               />
             </div>
             <div className="overflow-hidden">
-              <div className="fw-bold text-white text-truncate" style={{ fontSize: '0.96rem', lineHeight: 1.2 }}>
-                University Suite
+              <div className="fw-bold text-white" style={{ fontSize: '0.85rem', lineHeight: 1.3 }}>
+                University Employees Union
               </div>
               <div className="text-truncate" style={{ fontSize: '0.73rem', color: '#c4b2a7' }}>
-                Employees &amp; Loans Admin
+                Jaffna · Employees Portal
               </div>
             </div>
           </div>
@@ -224,15 +224,15 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
             <div className="brand-mark d-lg-none" style={{ width: '32px', height: '32px' }}>
               <img
-                src="/assets/logo.png"
-                alt="University Logo"
+                src="/assets/university-employees-union-jaffna.jpeg"
+                alt="University Employees Union – Jaffna logo"
                 onError={(e) => {
                   (e.target as HTMLImageElement).style.display = 'none';
                 }}
               />
             </div>
 
-            <span className="text-secondary small fw-medium d-none d-md-inline">University Portal</span>
+            <span className="text-secondary small fw-medium d-none d-md-inline">Employees Union – Jaffna</span>
             <span className="text-secondary small d-none d-md-inline">/</span>
             <span className="fw-semibold small text-dark text-truncate">{getPageLabel(pathname)}</span>
           </div>
