@@ -21,10 +21,9 @@ const emptyForm: Partial<EmployeeDraft> = {
   gender: null,
   email: '',
   designation: '',
-  designationOther: '',
   grade: '',
   employeeId: '',
-  marriedStatus: 'SINGLE',
+  marriedStatus: null,
   dateOfJoinAssociation: '',
   dateOfAppointment: '',
   photoUrl: '',
@@ -42,10 +41,9 @@ function toEmployeePayload(form: Partial<EmployeeDraft>) {
     gender: form.gender,
     email: form.email?.trim(),
     designation: form.designation,
-    designationOther: form.designation === 'OTHER' ? form.designationOther?.trim() : undefined,
     grade: form.grade?.trim(),
     employeeId: String(form.employeeId ?? '').trim(),
-    marriedStatus: form.marriedStatus ?? 'SINGLE',
+    marriedStatus: form.marriedStatus || null,
     dateOfJoinAssociation: String(form.dateOfJoinAssociation ?? ''),
     dateOfAppointment: String(form.dateOfAppointment ?? ''),
     photoUrl: String(form.photoUrl ?? '').trim() || undefined,
@@ -154,7 +152,8 @@ export default function NewEmployeePage() {
             <EmployeeFields form={form} onChange={setForm} />
             <div className="col-md-6">
               <label className="form-label">Marital Status</label>
-              <select className="form-select" value={form.marriedStatus ?? 'SINGLE'} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
+              <select className="form-select" value={form.marriedStatus ?? ''} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
+                <option value="">Not specified</option>
                 <option value="SINGLE">Single</option>
                 <option value="MARRIED">Married</option>
                 <option value="DIVORCED">Divorced</option>

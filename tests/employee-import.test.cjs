@@ -91,10 +91,11 @@ test('NIC accepts 10 through 12 characters and rejects shorter or longer values'
   }
 });
 
-test('phone is exactly ten digits and retains its leading zero', () => {
+test('phone accepts one to ten digits and retains its leading zero', () => {
   assert.equal(incoming.phoneNumber, '0771234567');
-  for (const value of ['771234567', '07712345678', '+94771234567', '077 123456', '077123456X', '']) {
-    assert.match(employeeErrors({ ...incoming, phoneNumber: value }).phoneNumber, /exactly 10 digits/);
+  for (const value of ['1', '12345', '771234567', '0771234567']) assert.equal(employeeErrors({ ...incoming, phoneNumber: value }).phoneNumber, undefined);
+  for (const value of ['07712345678', '+94771234567', '077 123456', '077123456X']) {
+    assert.match(employeeErrors({ ...incoming, phoneNumber: value }).phoneNumber, /1 to 10 digits/);
   }
 });
 
@@ -129,32 +130,55 @@ test('all 44 designations plus OTHER match the backend catalogue', () => {
   }
 });
 
-test('OTHER requires a custom designation, while listed designations clear stale custom values', () => {
-  assert.match(employeeErrors({ ...incoming, designation: 'OTHER', designationOther: ' ' }).designationOther, /2 to 120/);
-  assert.equal(validateImport({ ...incoming, designation: 'OTHER', designationOther: 'Research Support Officer' }), null);
-  assert.match(employeeErrors({ ...incoming, designation: 'Unknown Title' }).designation, /listed designation/);
-  const row = mergeEmployee(existing, { ...incoming, designation: 'OTHER', designationOther: 'Custom Role' }, { designation: 'new', designationOther: 'new' });
-  assert.equal(row.designation, 'OTHER');
-  assert.equal(row.designationOther, 'Custom Role');
-  const preset = mergeEmployee({ ...existing, designation: 'OTHER', designationOther: 'Old Role' }, incoming, { designation: 'new' });
-  assert.equal(preset.designationOther, '');
+test('one designation field accepts custom titles and rejects the bare Other placeholder', () => {
+  assert.match(employeeErrors({ ...incoming, designation: 'OTHER' }).designation, /actual title/);
+  assert.match(employeeErrors({ ...incoming, designation: 'Other' }).designation, /actual title/);
+  assert.equal(validateImport({ ...incoming, designation: 'Research Support Officer' }), null);
+  const row = mergeEmployee(existing, { ...incoming, designation: 'Custom Role' }, { designation: 'new' });
+  assert.equal(row.designation, 'Custom Role');
+  assert.equal(Object.hasOwn(row, 'designationOther'), false);
+  assert.equal(mergeEmployee(existing, { ...incoming, designation: 'Custom Role' }, {}).designation, existing.designation);
 });
 
 test('email and free-text grade validate while preserving valid grade labels', () => {
-  for (const email of ['', 'bad-email', 'name@', 'name@domain', 'a..b@example.com', '.name@example.com']) {
+  for (const email of ['bad-email', 'name@', 'name@domain', 'a..b@example.com', '.name@example.com']) {
     assert.match(employeeErrors({ ...incoming, email }).email, /valid address/);
   }
   assert.equal(employeeErrors({ ...incoming, email: ' employee+test@example.com ' }).email, undefined);
   for (const grade of ['Grade III', 'MS-1', '1']) assert.equal(employeeErrors({ ...incoming, grade }).grade, undefined);
-  assert.match(employeeErrors({ ...incoming, grade: ' ' }).grade, /Grade/);
+  assert.equal(employeeErrors({ ...incoming, grade: ' ' }).grade, undefined);
   assert.match(employeeErrors({ ...incoming, grade: 'x'.repeat(51) }).grade, /50/);
 });
 
-test('CSV has employee number first and supports OTHER with a separate custom value', () => {
+test('CSV has employee number first and exactly one designation column for listed or custom values', () => {
   const template = parseCsv(fs.readFileSync(path.resolve(__dirname, '../public/templates/employee-bulk-upload.csv'), 'utf8'));
   assert.equal(template[0][0], 'employeeId');
-  const draft = rowsToDrafts(parseCsv('Employee Number,nicNumber,designation,Other Designation\nEMP-123,199012345678,other,Custom Role'))[0];
+  assert.deepEqual(template[0].filter((column) => column.toLowerCase().includes('designation')), ['designation']);
+  const draft = rowsToDrafts(parseCsv('Employee Number,nicNumber,designation\nEMP-123,199012345678,Custom Role'))[0];
   assert.equal(draft.employeeId, 'EMP-123');
-  assert.equal(draft.designation, 'OTHER');
-  assert.equal(draft.designationOther, 'Custom Role');
+  assert.equal(draft.designation, 'Custom Role');
+  assert.equal(Object.hasOwn(draft, 'designationOther'), false);
+});
+
+test('only NIC and employee number are required; blank optional fields validate', () => {
+  const minimal = { employeeId: 'EMP-123', nicNumber: '199012345678' };
+  assert.equal(validateImport(minimal), null);
+  const blanks = Object.fromEntries(helper.exports.importFields.map(([key]) => [key, '']));
+  assert.equal(validateImport({ ...blanks, ...minimal }), null);
+  assert.equal(validateImport({ ...blanks, ...minimal, fullName: null, dob: null, phoneNumber: null, gender: null, email: null }), null);
+  assert.match(validateImport({ employeeId: 'EMP-123' }), /NIC/);
+  assert.match(validateImport({ nicNumber: '199012345678' }), /Employee/);
+  const row = rowsToDrafts(parseCsv('employeeId,nicNumber\nEMP-123,199012345678'))[0];
+  assert.equal(validateImport(mergeEmployee(null, row, {})), null);
+  assert.equal(mergeEmployee(null, row, {}).dateOfRetirement, '');
+  assert.equal(mergeEmployee(null, row, {}).marriedStatus, undefined);
+});
+
+test('DOB changes recalculate retirement and clearing DOB clears retirement', () => {
+  assert.equal(calculateRetirement('1990-05-15'), '2050-05-15');
+  assert.equal(calculateRetirement('1987-11-02'), '2047-11-02');
+  assert.equal(calculateRetirement(''), '');
+  const changed = mergeEmployee(existing, { ...incoming, dob: '' }, { dob: 'new' });
+  assert.equal(changed.dateOfRetirement, '');
+  assert.equal(validateImport(changed), null);
 });

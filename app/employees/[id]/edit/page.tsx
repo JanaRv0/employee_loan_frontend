@@ -23,7 +23,7 @@ export default function EditEmployeePage() {
 
   useEffect(() => {
     apiRequest<Employee>(`/employees/${id}`)
-      .then((data) => setForm({ ...data, dateOfRetirement: calculateRetirement(data.dob), photoUrl: data.photoUrl ?? '' }))
+      .then((data) => setForm({ ...data, dateOfRetirement: calculateRetirement(data.dob ?? ''), photoUrl: data.photoUrl ?? '' }))
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load employee details.'));
   }, [id]);
 
@@ -56,7 +56,6 @@ export default function EditEmployeePage() {
         method: 'PATCH',
         body: JSON.stringify({
           ...form,
-          designationOther: form.designation === 'OTHER' ? form.designationOther?.trim() : undefined,
           photoUrl: form.photoUrl?.trim() || undefined,
           dateOfRetirement: calculateRetirement(form.dob ?? '') || undefined,
         }),
@@ -93,7 +92,8 @@ export default function EditEmployeePage() {
             <EmployeeFields form={form} onChange={setForm} />
             <div className="col-md-6">
               <label className="form-label">Marital Status</label>
-              <select className="form-select" value={form.marriedStatus ?? 'SINGLE'} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
+              <select className="form-select" value={form.marriedStatus ?? ''} onChange={(event) => setForm({ ...form, marriedStatus: event.target.value as EmployeeDraft['marriedStatus'] })}>
+                <option value="">Not specified</option>
                 <option value="SINGLE">Single</option>
                 <option value="MARRIED">Married</option>
                 <option value="DIVORCED">Divorced</option>

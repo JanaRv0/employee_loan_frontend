@@ -158,12 +158,12 @@ export default function EmployeeDirectoryPage() {
             render: (employee) => (
               <div className="d-flex align-items-center">
                 <img
-                  src={getPhotoUrl(employee.photoUrl ?? undefined, employee.fullName)}
-                  alt={employee.fullName}
+                  src={getPhotoUrl(employee.photoUrl ?? undefined, employee.fullName || employee.employeeId)}
+                  alt={employee.fullName || employee.employeeId}
                   className="rounded-circle border shadow-sm"
                   style={{ width: '40px', height: '40px', objectFit: 'cover' }}
                   // Fallback if the saved file path is broken
-                  onError={(e) => { (e.target as HTMLImageElement).src = getPhotoUrl(undefined, employee.fullName); }}
+                  onError={(e) => { (e.target as HTMLImageElement).src = getPhotoUrl(undefined, employee.fullName || employee.employeeId); }}
                 />
               </div>
             ),
@@ -172,7 +172,7 @@ export default function EmployeeDirectoryPage() {
             header: 'Full Name',
             render: (employee) => (
               <Link href={`/employees/${employee.id}`} className="fw-semibold">
-                {employee.fullName}
+                {employee.fullName || employee.employeeId}
               </Link>
             ),
           },

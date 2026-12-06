@@ -10,23 +10,22 @@ export interface UserSummary {
 
 export interface Employee {
   id: number;
-  fullName: string;
-  dob: string;
+  fullName?: string | null;
+  dob?: string | null;
   nicNumber: string;
   phoneNumber?: string | null;
   gender?: 'MALE' | 'FEMALE' | 'OTHER' | null;
   designation?: string | null;
-  designationOther?: string | null;
   grade?: string | null;
   email?: string | null;
   employeeId: string;
-  marriedStatus: 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED';
-  dateOfJoinAssociation: string;
-  dateOfAppointment: string;
+  marriedStatus?: 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED' | null;
+  dateOfJoinAssociation?: string | null;
+  dateOfAppointment?: string | null;
   photoUrl?: string | null;
-  dateOfRetirement: string;
-  department: string;
-  faculty: string;
+  dateOfRetirement?: string | null;
+  department?: string | null;
+  faculty?: string | null;
   loanEmployees?: Array<any>;
   deathLoanEmployees?: Array<any>;
 }

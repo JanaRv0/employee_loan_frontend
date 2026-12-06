@@ -1,2 +1,2 @@
-employeeId,fullName,dob,nicNumber,phoneNumber,email,gender,designation,designationOther,grade,marriedStatus,dateOfJoinAssociation,dateOfAppointment,photoUrl,dateOfRetirement,department,faculty
-EMP-SAMPLE-001,Sample Employee,1990-05-15,199012345678,0771234567,sample.employee@example.com,FEMALE,Management_Assistant,,Grade III,SINGLE,2020-01-15,2019-06-01,,,Finance,Management
+employeeId,fullName,dob,nicNumber,phoneNumber,email,gender,designation,grade,marriedStatus,dateOfJoinAssociation,dateOfAppointment,photoUrl,dateOfRetirement,department,faculty
+EMP-SAMPLE-001,Sample Employee,1990-05-15,199012345678,0771234567,sample.employee@example.com,FEMALE,Management_Assistant,Grade III,SINGLE,2020-01-15,2019-06-01,,,Finance,Management
