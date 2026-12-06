@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { readSheet } from 'read-excel-file/browser';
+import { EmployeeBulkImport } from '@/components/employee-bulk-import';
 import { AppShell } from '@/components/app-shell';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
@@ -56,7 +56,6 @@ function validateEmployeeForm(form: Partial<EmployeeDraft>): string | null {
 export default function NewEmployeePage() {
   const [mode, setMode] = useState<'single' | 'bulk'>('single');
   const [form, setForm] = useState<Partial<EmployeeDraft>>(emptyForm);
-  const [bulkRows, setBulkRows] = useState<Partial<EmployeeDraft>[]>([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -120,94 +119,6 @@ export default function NewEmployeePage() {
     }
   }
 
-  async function onBulkFile(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setError('');
-    setMessage('');
-
-    try {
-      let rows: Record<string, string>[] = [];
-
-      if (file.name.toLowerCase().endsWith('.csv')) {
-        const text = await file.text();
-        const lines = text.split(/\r?\n/).filter((line) => line.trim() !== '');
-        if (lines.length > 1) {
-          const headers = lines[0].split(',').map((h) => h.trim().replace(/^"|"$/g, ''));
-          rows = lines.slice(1).map((line) => {
-            const values = line.split(',').map((v) => v.trim().replace(/^"|"$/g, ''));
-            const obj: Record<string, string> = {};
-            headers.forEach((h, idx) => {
-              obj[h] = values[idx] ?? '';
-            });
-            return obj;
-          });
-        }
-      } else {
-        const rawRows = await readSheet(file);
-        if (rawRows.length > 1) {
-          const headers = rawRows[0].map((cell) => String(cell ?? '').trim());
-          rows = rawRows.slice(1).map((cells) => {
-            const obj: Record<string, string> = {};
-            headers.forEach((h, idx) => {
-              const val = cells[idx];
-              obj[h] = val instanceof Date ? val.toISOString().slice(0, 10) : String(val ?? '').trim();
-            });
-            return obj;
-          });
-        }
-      }
-
-      setBulkRows(
-        rows.map((row: Record<string, string>) => ({
-          fullName: row.fullName || row['Full Name'],
-          dob: row.dob || row['DOB'],
-          nicNumber: row.nicNumber || row['NIC Number'],
-          employeeId: row.employeeId || row['Employee ID'],
-          marriedStatus: (String(row.marriedStatus || row['Married Status'] || 'SINGLE').toUpperCase() as EmployeeDraft['marriedStatus']),
-          dateOfJoinAssociation: row.dateOfJoinAssociation || row['Date Of Join Association'],
-          dateOfAppointment: row.dateOfAppointment || row['Date Of Appointment'],
-          photoUrl: row.photoUrl || row['Photo Url'] || '',
-          dateOfRetirement: row.dateOfRetirement || row['Date Of Retirement'] || '',
-          department: row.department || row['Department'],
-          faculty: row.faculty || row['Faculty'],
-        }))
-      );
-      setMessage(`Loaded ${rows.length} employee row(s) from the spreadsheet.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to read the spreadsheet.');
-    }
-  }
-
-  async function importBulk() {
-    if (bulkRows.length === 0) return;
-    setLoading(true);
-    setError('');
-    setMessage('');
-    try {
-      for (const row of bulkRows) {
-        // Intentionally sequential so one bad row surfaces a useful error immediately.
-        await createEmployee(row);
-      }
-      setMessage(`Imported ${bulkRows.length} employee row(s).`);
-      setBulkRows([]);
-    } catch (err) {
-      let msg = 'Failed to import employees.';
-      if (err instanceof Error) {
-        try {
-          const parsed = JSON.parse(err.message);
-          msg = parsed.message || msg;
-          if (parsed.statusCode === 403) msg = 'Access Denied: Bulk import requires Administrator privileges.';
-        } catch {
-          msg = err.message;
-        }
-      }
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
     <AppShell>
       <FeedbackToast message={error} onClose={() => setError('')} />
@@ -217,7 +128,7 @@ export default function NewEmployeePage() {
         <div>
           <div className="text-uppercase text-secondary small fw-semibold">Employee Intake</div>
           <h1 className="page-title fw-bold mb-1">Add New Employee</h1>
-          <p className="text-secondary mb-0">Create a single employee or import many from an Excel file.</p>
+          <p className="text-secondary mb-0">Create a single employee or import many from a CSV or Excel file.</p>
         </div>
         <Link href="/employees" className="btn btn-outline-secondary btn-lg">
           Back to Directory
@@ -282,50 +193,7 @@ export default function NewEmployeePage() {
           </div>
         </form>
       ) : (
-        <div className="row g-4">
-          <div className="col-lg-6">
-            <div className="panel-card p-4 h-100">
-              <h2 className="h5 fw-bold mb-3">Bulk Excel Import</h2>
-              <p className="text-secondary">Upload an Excel file with columns like: fullName, dob, nicNumber, employeeId, marriedStatus, dateOfJoinAssociation, dateOfAppointment, photoUrl, dateOfRetirement, department, faculty.</p>
-              <input className="form-control" accept=".xlsx,.xls" onChange={onBulkFile} type="file" />
-              <div className="form-text mt-2">Each row will be sent to the current API one by one.</div>
-              {bulkRows.length ? (
-                <button className="btn btn-dark mt-3" disabled={loading} onClick={importBulk} type="button">
-                  {loading ? 'Importing...' : `Import ${bulkRows.length} Employee(s)`}
-                </button>
-              ) : null}
-            </div>
-          </div>
-          <div className="col-lg-6">
-            <div className="panel-card p-4 h-100">
-              <h2 className="h5 fw-bold mb-3">Preview</h2>
-              {bulkRows.length ? (
-                <div className="table-responsive">
-                  <table className="table table-sm align-middle mb-0">
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>ID</th>
-                        <th>Dept</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {bulkRows.map((row, index) => (
-                        <tr key={`${row.employeeId ?? index}`}>
-                          <td>{row.fullName}</td>
-                          <td>{row.employeeId}</td>
-                          <td>{row.department}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="text-secondary">No spreadsheet loaded yet.</div>
-              )}
-            </div>
-          </div>
-        </div>
+        <EmployeeBulkImport onError={setError} onMessage={setMessage} />
       )}
     </AppShell>
   );

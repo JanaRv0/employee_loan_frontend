@@ -1,0 +1,2 @@
+fullName,dob,nicNumber,employeeId,marriedStatus,dateOfJoinAssociation,dateOfAppointment,photoUrl,dateOfRetirement,department,faculty
+Sample Employee,1990-05-15,199012345678,EMP-SAMPLE-001,SINGLE,2020-01-15,2019-06-01,,,Finance,Management
