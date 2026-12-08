@@ -33,7 +33,7 @@ export function EditLoanDialog({ loan, kind, definitions, onClose, onSaved }: {
       {kind === 'general' ? <div className="col-md-6"><label htmlFor="edit-loan-amount" className="form-label">Amount (LKR)</label><AmountInput id="edit-loan-amount" label="Loan amount" value={amount} onValueChange={setAmount} maximum={maximum} /></div> : <>
         <div className="col-md-6"><label className="form-label" htmlFor="edit-loan-recipient">Deceased person</label><select id="edit-loan-recipient" className="form-select" value={recipient} onChange={(event) => setRecipient(event.target.value)}>
           {!choices.some(([code]) => code === recipient) ? <option value={recipient}>{recipient}</option> : null}
-          {choices.map(([code, label]) => <option value={code} key={code}>{label}</option>)}
+          {choices.map(([code, label]) => <option value={code} key={code} disabled={code === 'SPOUSE' && loan.employee?.marriedStatus !== 'MARRIED' && ![loan.recipientType, loan.toWhom].includes('SPOUSE')}>{label}</option>)}
         </select></div>
         <div className="col-md-6"><label className="form-label" htmlFor="edit-certificate">Death certificate ID</label><input id="edit-certificate" className="form-control" maxLength={120} value={certificate} onChange={(event) => setCertificate(event.target.value)} /></div>
       </>}

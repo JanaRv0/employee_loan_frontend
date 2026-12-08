@@ -23,7 +23,6 @@ export default function SystemUsersPage() {
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [loadingId, setLoadingId] = useState<number | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -75,14 +74,7 @@ export default function SystemUsersPage() {
 
   async function handleToggleStatus(user: User) {
     const nextActive = !user.isActive;
-    const actionLabel = nextActive ? 'reactivate' : 'suspend';
-    const confirmed = window.confirm(
-      nextActive
-        ? `Reactivate ${user.fullName}'s account? They will be able to sign in again.`
-        : `Suspend ${user.fullName}'s account? Their active session will be blocked immediately while preserving all audit history.`,
-    );
-    if (!confirmed) return;
-
+    const actionLabel = nextActive ? 'activate' : 'deactivate';
     setTogglingId(user.id);
     setError('');
     setSuccess('');
@@ -95,30 +87,12 @@ export default function SystemUsersPage() {
       setSuccess(
         updated.isActive
           ? `${user.fullName}'s account is now Active.`
-          : `${user.fullName}'s account has been Suspended (audit history preserved).`,
+          : `${user.fullName}'s account is now Inactive.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to ${actionLabel} account.`);
     } finally {
       setTogglingId(null);
-    }
-  }
-
-  async function handleRemoveUser(userId: number) {
-    if (!window.confirm('Permanently delete this system user account? Consider suspending instead to keep audit history.')) {
-      return;
-    }
-
-    setLoadingId(userId);
-    setError('');
-    try {
-      await apiRequest(`/users/${userId}`, { method: 'DELETE' });
-      setUsers((prev) => prev.filter((u) => u.id !== userId));
-      setSuccess('User removed successfully.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove user account.');
-    } finally {
-      setLoadingId(null);
     }
   }
 
@@ -169,11 +143,7 @@ export default function SystemUsersPage() {
 
       <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
         <div>
-          <div className="text-uppercase text-secondary small fw-semibold">Administration</div>
           <h1 className="page-title fw-bold mb-1">System Users</h1>
-          <p className="text-secondary mb-0">
-            Manage staff accounts, roles, and suspend or reactivate access without losing audit history.
-          </p>
         </div>
         <button
           className="btn btn-dark btn-lg"
@@ -271,7 +241,7 @@ export default function SystemUsersPage() {
             [
               { key: 'all', label: `All (${counts.all})` },
               { key: 'active', label: `Active (${counts.active})` },
-              { key: 'inactive', label: `Suspended (${counts.inactive})` },
+              { key: 'inactive', label: `Inactive (${counts.inactive})` },
             ] as const
           ).map((tab) => (
             <button
@@ -293,116 +263,12 @@ export default function SystemUsersPage() {
         />
       </div>
 
-      <DataTable<User>
-        rows={filteredUsers}
-        emptyMessage="No matching user accounts found."
-        columns={[
-          {
-            header: 'User',
-            render: (u) => (
-              <div style={{ opacity: u.isActive ? 1 : 0.6 }}>
-                <div className="fw-semibold">{u.fullName}</div>
-                <div className="small text-secondary">{u.email}</div>
-              </div>
-            ),
-          },
-          {
-            header: 'Role',
-            render: (u) => (
-              <span
-                className="badge rounded-pill px-3 py-2"
-                style={{
-                  background: u.role === 'ADMIN' ? '#fdf3eb' : '#f5efea',
-                  color: u.role === 'ADMIN' ? '#a15c2a' : '#5c493e',
-                  fontWeight: 700,
-                }}
-              >
-                {u.role}
-              </span>
-            ),
-          },
-          {
-            header: 'Status',
-            render: (u) => (
-              <span
-                className="badge rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2"
-                style={{
-                  background: u.isActive ? '#edf7f1' : '#fdf1f0',
-                  color: u.isActive ? '#2f7d4f' : '#b83b32',
-                  fontWeight: 700,
-                }}
-              >
-                <span
-                  style={{
-                    width: '7px',
-                    height: '7px',
-                    borderRadius: '50%',
-                    background: u.isActive ? '#2f7d4f' : '#b83b32',
-                    display: 'inline-block',
-                  }}
-                />
-                {u.isActive ? 'Active' : 'Suspended'}
-              </span>
-            ),
-          },
-          {
-            header: 'Access Toggle',
-            render: (u) => {
-              const isSelf = currentUserId === u.id;
-              return (
-                <div className="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    role="switch"
-                    id={`user-status-${u.id}`}
-                    checked={u.isActive}
-                    disabled={isSelf || togglingId === u.id}
-                    onChange={() => handleToggleStatus(u)}
-                    style={{ cursor: isSelf ? 'not-allowed' : 'pointer', width: '2.4rem', height: '1.25rem' }}
-                  />
-                  <label
-                    className="form-check-label small fw-medium text-secondary"
-                    htmlFor={`user-status-${u.id}`}
-                  >
-                    {togglingId === u.id ? 'Saving...' : isSelf ? 'Protected' : u.isActive ? 'Enabled' : 'Disabled'}
-                  </label>
-                </div>
-              );
-            },
-          },
-          {
-            header: 'Actions',
-            render: (u) => {
-              const isSelf = currentUserId === u.id;
-              return (
-                <div className="d-flex gap-2">
-                  <button
-                    className="btn btn-sm btn-outline-secondary"
-                    type="button"
-                    onClick={() => {
-                      setSelectedUser(u);
-                      setNewPassword('');
-                      setIsChangingPassword(true);
-                      setIsAdding(false);
-                    }}
-                  >
-                    Password
-                  </button>
-                  <button
-                    className="btn btn-sm btn-outline-danger"
-                    type="button"
-                    disabled={loadingId === u.id || isSelf}
-                    onClick={() => handleRemoveUser(u.id)}
-                  >
-                    {loadingId === u.id ? 'Deleting...' : isSelf ? 'Protected' : 'Remove'}
-                  </button>
-                </div>
-              );
-            },
-          },
-        ]}
-      />
+      <DataTable<User> rows={filteredUsers} emptyMessage="No matching users." columns={[
+        { header: 'User', render: (user) => <div><strong>{user.fullName}</strong><div className="small text-secondary">{user.email}</div></div> },
+        { header: 'Role', render: (user) => user.role === 'ADMIN' ? 'Admin' : 'User' },
+        { header: 'Status', render: (user) => <span className={`badge ${user.isActive ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{user.isActive ? 'Active' : 'Inactive'}</span> },
+        { header: 'Actions', render: (user) => <details className="row-more"><summary>Manage</summary><div className="d-grid gap-2 pt-2"><select aria-label={`Status for ${user.fullName}`} className="form-select form-select-sm" value={user.isActive ? 'active' : 'inactive'} disabled={currentUserId === user.id || togglingId === user.id} title={currentUserId === user.id ? 'You cannot deactivate your own account' : undefined} onChange={() => handleToggleStatus(user)}><option value="active">Active</option><option value="inactive">Inactive</option></select><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setSelectedUser(user); setNewPassword(''); setIsChangingPassword(true); setIsAdding(false); }}>Change password</button></div></details> },
+      ]} />
     </AppShell>
   );
 }

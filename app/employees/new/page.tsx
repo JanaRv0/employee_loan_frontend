@@ -126,7 +126,6 @@ export default function NewEmployeePage() {
 
       <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
         <div>
-          <div className="text-uppercase text-secondary small fw-semibold">Employee Intake</div>
           <h1 className="page-title fw-bold mb-1">Add New Employee</h1>
           <p className="text-secondary mb-0">Create a single employee or import many from a CSV or Excel file.</p>
         </div>

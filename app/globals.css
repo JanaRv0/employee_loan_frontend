@@ -628,3 +628,14 @@ a {
 .ledger-table td { font-variant-numeric: tabular-nums; }
 .repayment-mobile-card { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; overflow-wrap: anywhere; }
 @media (max-width: 575px) { .ledger-summary { grid-template-columns: 1fr; gap: 8px; } .ledger-summary > div { padding: .75rem; } .ledger-summary strong { font-size: 1rem; } }
+
+.payment-balance { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: #faf8f5; }
+.compact-disclosure > summary { cursor: pointer; color: #6e5544; font-size: .85rem; font-weight: 600; padding: .45rem 0; }
+.payment-extra { padding: .75rem; background: #faf8f5; border-radius: 8px; font-size: .85rem; }
+.payment-history-section { border-top: 1px solid var(--line); padding-top: .75rem; }
+.row-more { font-size: .8rem; padding: .35rem 0; }
+.row-more summary { cursor: pointer; color: var(--muted); }
+.row-more[open] { min-width: 100px; }
+.death-history-dialog.compact-modal { width: 680px; }
+
+.directory-initial { width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; background: #f5eee8; color: #79563c; border-radius: 50%; font-size: .8rem; font-weight: 600; }

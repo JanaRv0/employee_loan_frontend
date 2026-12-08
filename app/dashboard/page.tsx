@@ -67,18 +67,13 @@ export default function DashboardPage() {
 
   return (
     <AppShell>
-      <div className="hero-banner p-4 p-lg-5 mb-4">
+      <div className="hero-banner p-4 mb-4">
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 position-relative" style={{ zIndex: 1 }}>
           <div>
-            <div className="text-uppercase small fw-bold mb-1" style={{ color: '#e6b88a', letterSpacing: '0.08em' }}>
-              Administrative Overview
-            </div>
             <h1 className="fw-bold mb-1 text-white hero-title">
               Welcome back, {user.fullName.split(' ')[0]}
             </h1>
-            <p className="mb-0" style={{ color: 'rgba(226, 232, 240, 0.85)', fontSize: '0.95rem' }}>
-              Track university staff records, loan disbursements, repayments, and change history in real time.
-            </p>
+
           </div>
           <div
             className="d-flex align-items-center gap-2 px-3 py-2 rounded-3"
@@ -108,7 +103,6 @@ export default function DashboardPage() {
             <StatCard
               label="Total Employees"
               value={stats.employees}
-              helper="Registered university staff"
               tone="indigo"
               icon={
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -126,7 +120,6 @@ export default function DashboardPage() {
             <StatCard
               label="Medical Loans"
               value={stats.medicalLoans}
-              helper="Medical assistance issued"
               tone="emerald"
               icon={
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -142,7 +135,6 @@ export default function DashboardPage() {
             <StatCard
               label="Death Funds & Funeral Grants"
               value={stats.deathLoans}
-              helper="Employee and family benefits"
               tone="rose"
               icon={
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -154,7 +146,7 @@ export default function DashboardPage() {
         </div>
         <div className="col-sm-6 col-xl-3">
           <Link href={`/loans?tab=personal&year=${filterYear}`} className="text-decoration-none h-100 d-block">
-            <StatCard label="Personal Loans" value={stats.personalLoans} helper="Personal loans issued" tone="amber"
+            <StatCard label="Personal Loans" value={stats.personalLoans} tone="amber"
               icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V3h8v4M3 12h18"/></svg>} />
           </Link>
         </div>

@@ -26,6 +26,7 @@ function LoansPageContent() {
   const [loans, setLoans] = useState<LoanItem[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | undefined>();
   const [repaymentLoanId, setRepaymentLoanId] = useState<number | null>(null);
+  const [repaymentStartForm, setRepaymentStartForm] = useState(false);
   const [listSearch, setListSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -170,9 +171,7 @@ function LoansPageContent() {
 
       <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
         <div>
-          <div className="text-uppercase text-secondary small fw-semibold">Financials</div>
           <h1 className="page-title fw-bold mb-1">Loans &amp; Grants</h1>
-          <p className="text-secondary mb-0">View history and assign new financial assistance to staff members.</p>
         </div>
         <button
           className={`btn ${showAssignForm ? 'btn-outline-secondary' : 'btn-dark'} btn-lg`}
@@ -186,14 +185,14 @@ function LoansPageContent() {
       </div>
 
       {(showAssignForm || showAddAmountForm) && (
-        <div className="panel-card loan-form-panel p-4 p-lg-5 mb-4">
+        <div className="panel-card loan-form-panel p-4 mb-4">
           {showAssignForm ? (
             <>
-              <div className="loan-form-heading mb-4"><span className="loan-form-step">01</span><div><h2 className="h4 fw-bold mb-1">Issue financial assistance</h2><p className="text-secondary mb-0">Choose an employee and benefit, then record the first payment.</p></div></div>
+              <h2 className="h5 fw-bold mb-3">New loan or grant</h2>
           <form onSubmit={handleAssign} className="row g-4 loan-form-grid">
             <div className="col-12 loan-section-title">Employee &amp; benefit</div>
             <div className="col-md-4">
-              <EmployeePicker selected={selectedEmployee} onSelect={(employee) => { setSelectedEmployee(employee); setFormData((current) => ({ ...current, employeeId: employee ? String(employee.id) : '' })); }} />
+              <EmployeePicker selected={selectedEmployee} onSelect={(employee) => { setSelectedEmployee(employee); setFormData((current) => ({ ...current, employeeId: employee ? String(employee.id) : '', toWhom: current.toWhom === 'SPOUSE' && employee?.marriedStatus !== 'MARRIED' ? '' : current.toWhom })); }} />
             </div>
             <div className="col-md-4">
               <label className="form-label" htmlFor="loan-category">Category</label>
@@ -220,7 +219,7 @@ function LoansPageContent() {
             <div className="col-md-3">
               <label className="form-label" htmlFor="loan-first-payment">{formData.loanType === 'general' ? 'Loan amount (LKR)' : 'First grant payment (LKR)'}</label>
               <AmountInput id="loan-first-payment" label="First payment amount" maximum={maximum} value={formData.amount} onValueChange={(value) => setFormData({ ...formData, amount: value })} />
-              <div className="form-text">Maximum: LKR {Number(maximum || 0).toLocaleString()}{formData.loanType !== 'general' ? '. Pay the balance later using Add Amount.' : ''}</div>
+              <div className="form-text">Maximum: LKR {Number(maximum || 0).toLocaleString()}{formData.loanType !== 'general' ? '' : ''}</div>
             </div>
             <div className="col-md-3">
               <label className="form-label" htmlFor="loan-issued-date">Date Issued</label>
@@ -232,7 +231,7 @@ function LoansPageContent() {
                 <div className="col-md-3">
                   <label className="form-label" htmlFor="loan-deceased">Deceased person</label>
                   <select id="loan-deceased" className="form-select" required value={formData.toWhom} onChange={e => setFormData({...formData, toWhom: e.target.value})}>
-                    <option value="">Select relationship</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE">Spouse</option><option value="UNMARRIED_DAUGHTER">Unmarried daughter</option>
+                    <option value="">Select relationship</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE" disabled={selectedEmployee?.marriedStatus !== 'MARRIED'}>Spouse (married employees)</option><option value="UNMARRIED_DAUGHTER">Unmarried daughter</option>
                   </select>
                 </div>
                 ) : null}
@@ -240,7 +239,7 @@ function LoansPageContent() {
                   <label className="form-label" htmlFor="loan-certificate">Death Cert ID</label>
                   <input id="loan-certificate" className="form-control" value={formData.deathCertificateId} onChange={e => setFormData({...formData, deathCertificateId: e.target.value})} />
                 </div>
-                <div className="col-12"><div className="loan-rule-note"><strong>Benefit eligibility</strong><span>Up to three family funeral grants for father, mother, spouse or unmarried daughter; only one spouse benefit. A separate one-time benefit covers the employee's own death. Instalments belong to the same benefit and do not use another entitlement.</span></div></div>
+                <div className="col-12"><details className="compact-disclosure"><summary>Benefit eligibility</summary><p className="small text-secondary mt-2 mb-0">Up to three family funeral grants for father, mother, spouse or unmarried daughter; only one spouse benefit. A separate one-time benefit covers the employee's own death. Instalments belong to the same benefit and do not use another entitlement.</p></details></div>
               </>
             )}
             <div className="col-12 text-end">
@@ -270,7 +269,6 @@ function LoansPageContent() {
                       disabled={!selectedLoan || Number(selectedLoan.dueAmount || 0) <= 0}
                       className="form-control form-control-lg" value={addAmountValue} onValueChange={setAddAmountValue} />
                   </div>
-                  <div className="form-text mt-1 text-muted">This will increase the total loan amount and reduce the remaining due balance.</div>
                 </div>
                 <div className="col-md-3"><label className="form-label" htmlFor="payment-date">Payment date</label><input id="payment-date" type="date" className="form-control" required min={selectedLoan?.dateIssued?.slice(0, 10)} value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></div>
                 <div className="col-md-3 text-end">
@@ -298,74 +296,24 @@ function LoansPageContent() {
         </div>
       </div>
 
-      {editingLoan ? <EditLoanDialog loan={editingLoan.loan} kind={editingLoan.kind} definitions={definitions} onClose={() => setEditingLoan(null)} onSaved={() => { setEditingLoan(null); setSuccess('Changes saved and recorded in the audit log.'); loadLoans(); }} /> : null}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3"><div><strong>{total} records</strong><div className="small text-secondary">{activeTab === 'death' ? 'Grant payments are outgoing benefits and do not require repayment.' : 'Medical and personal loans must be repaid within one year. Open a loan to record a repayment.'}</div></div><div><label htmlFor="loan-search" className="visually-hidden">Search loans by employee</label><input id="loan-search" className="form-control" type="search" placeholder="Search employee name or number" value={listSearch} onChange={(event) => { setListSearch(event.target.value); setPage(1); }} /></div></div>
-      <DataTable<LoanItem>
-        rows={displayedLoans}
-        emptyMessage={loading ? 'Loading records...' : 'No records match this view.'}
-        columns={[
-          {
-            header: 'Employee',
-            render: (row) => (
-              <div>
-                <div className="fw-bold text-dark">{row.employee?.fullName}</div>
-                <div className="small text-secondary">{row.employee?.employeeId}</div>
-              </div>
-            )
-          },
-          {
-            header: 'Type',
-            render: (row) => row.loan?.loanName || row.fundingType?.fundingName || 'Standard'
-          },
-          ...(activeTab === 'death' ? [{
-            header: 'Total Grant Amount',
-            render: (row: LoanItem) => <span className="fw-bold text-dark">Rs. {((Math.round(Number(row.amount) * 100) + Math.round(Number(row.dueAmount || 0) * 100)) / 100).toLocaleString()}</span>
-          }] : []),
-          {
-            header: activeTab === 'death' ? 'Paid to date' : 'Amount',
-            render: (row) => <span className="fw-bold text-dark">Rs. {Number(row.amount).toLocaleString()}</span>
-          },
-          ...(activeTab === 'death' ? [{
-            header: 'Due Amount',
-            render: (row: LoanItem) =>
-              <span className="fw-bold text-danger">Rs. {Number((row as any).dueAmount || 0).toLocaleString()}</span>
-          }] : []),
-          {
-            header: 'Date Issued',
-            render: (row) => new Date(row.dateIssued).toLocaleDateString()
-          },
-          ...(activeTab !== 'death' ? [
-            { header: 'Repaid / Outstanding', render: (row: LoanItem) => <div><span className="text-success">Rs. {Number(row.repaidAmount || 0).toLocaleString()} repaid</span><div className="fw-bold">Rs. {Number(row.outstandingAmount ?? row.amount).toLocaleString()} remaining</div></div> },
-            { header: 'Repayment deadline', render: (row: LoanItem) => <div><div>{row.dueDate}</div><span className={`badge text-bg-${row.repaymentStatus === 'OVERDUE' ? 'danger' : row.repaymentStatus === 'PAID' ? 'success' : 'light'}`}>{row.repaymentStatus === 'PAID' ? 'Fully repaid' : row.repaymentStatus === 'OVERDUE' ? 'Overdue' : 'Within one year'}</span></div> },
-          ] : []),
-          {
-            header: 'Notes',
-            render: (row) => row.toWhom ? `Deceased: ${row.toWhom.replaceAll('_', ' ')}` : '-'
-          },
-          ...(activeTab === 'death' ? [{
-            header: 'Actions',
-            render: (row: LoanItem) => (
-              <div className="d-flex flex-wrap gap-3">
-              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setEditingLoan({ loan: row, kind: 'death' })}>Edit</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setHistoryLoanId(row.id)}>View more</button>
-              <button type="button" disabled={!isAdmin || Number(row.dueAmount || 0) <= 0} title={!isAdmin ? 'Only administrators can record additional payments' : Number(row.dueAmount || 0) <= 0 ? 'Fully paid' : 'Record another instalment'}
-                className="btn btn-sm btn-outline-primary"
-                onClick={() => {
-                  setSelectedLoan(row);
-                  setAddAmountValue('');
-                  setPaymentDate(new Date().toLocaleDateString('en-CA'));
-                  setShowAssignForm(false);
-                  setShowAddAmountForm(true);
-                }}
-              >
-                {Number(row.dueAmount || 0) <= 0 ? 'Fully paid' : 'Add Amount'}
-              </button></div>
-            )
-          }] : [{ header: 'Actions', render: (row: LoanItem) => <div className="d-flex flex-wrap gap-2"><button className="btn btn-sm btn-dark" type="button" onClick={() => setRepaymentLoanId(row.id)}>Repayments & history</button><button className="btn btn-sm btn-outline-secondary" type="button" onClick={() => setEditingLoan({ loan: row, kind: 'general' })}>Edit loan</button></div> }]),
-        ]}
-      />
+      {editingLoan ? <EditLoanDialog loan={editingLoan.loan} kind={editingLoan.kind} definitions={definitions} onClose={() => setEditingLoan(null)} onSaved={() => { setEditingLoan(null); setSuccess('Changes saved.'); loadLoans(); }} /> : null}
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3"><div><strong>{total} records</strong></div><div><label htmlFor="loan-search" className="visually-hidden">Search loans by employee</label><input id="loan-search" className="form-control" type="search" placeholder="Search employee name or number" value={listSearch} onChange={(event) => { setListSearch(event.target.value); setPage(1); }} /></div></div>
+      <DataTable<LoanItem> rows={displayedLoans} emptyMessage={loading ? 'Loading...' : 'No matching records.'} columns={[
+        { header: 'Employee', render: (row) => <div><strong>{row.employee?.fullName || row.employee?.employeeId}</strong><div className="small text-secondary">{row.employee?.employeeId}</div></div> },
+        { header: 'Type', render: (row) => row.loan?.loanName || row.fundingType?.fundingName },
+        { header: 'Amount (LKR)', render: (row) => <strong>{Number(activeTab === 'death' ? Number(row.amount) + Number(row.dueAmount || 0) : row.amount).toLocaleString()}</strong> },
+        { header: activeTab === 'death' ? 'Still to pay (LKR)' : 'Amount due (LKR)', render: (row) => {
+          const balance = Number(activeTab === 'death' ? row.dueAmount || 0 : row.outstandingAmount ?? row.amount);
+          return balance <= 0 ? <span className="badge text-bg-success">Fully paid</span> : <strong>{balance.toLocaleString()}</strong>;
+        } },
+        ...(activeTab !== 'death' ? [{ header: 'Due date', render: (row: LoanItem) => Number(row.outstandingAmount ?? row.amount) <= 0 ? '-' : <div>{row.dueDate}{row.repaymentStatus === 'OVERDUE' ? <div><span className="badge text-bg-danger">Overdue</span></div> : null}</div> }] : []),
+        { header: 'Actions', render: (row) => activeTab === 'death' ? <div className="d-flex flex-wrap gap-2 align-items-start">
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setHistoryLoanId(row.id)}>History</button>
+          <details className="row-more"><summary>More</summary><div className="d-grid gap-2 pt-2"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditingLoan({ loan: row, kind: 'death' })}>Edit grant</button>{isAdmin && Number(row.dueAmount || 0) > 0 ? <button type="button" className="btn btn-primary btn-sm" onClick={() => { setSelectedLoan(row); setAddAmountValue(''); setPaymentDate(new Date().toLocaleDateString('en-CA')); setShowAssignForm(false); setShowAddAmountForm(true); }}>Add payment</button> : null}</div></details>
+        </div> : Number(row.outstandingAmount ?? row.amount) <= 0 ? <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button> : <div className="d-flex flex-wrap gap-2 align-items-start"><button type="button" className="btn btn-primary btn-sm" onClick={() => { setRepaymentStartForm(true); setRepaymentLoanId(row.id); }}>Record payment</button><details className="row-more"><summary>More</summary><div className="d-grid gap-2 pt-2"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditingLoan({ loan: row, kind: 'general' })}>Edit loan</button></div></details></div> },
+      ]} />
       <div className="d-flex justify-content-end align-items-center gap-3 mt-3"><button className="btn btn-outline-secondary btn-sm" disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</button><span className="small">Page {page} of {Math.max(1, Math.ceil(total / 10))}</span><button className="btn btn-outline-secondary btn-sm" disabled={loading || page * 10 >= total} onClick={() => setPage(page + 1)}>Next</button></div>
-      {repaymentLoanId !== null ? <LoanRepaymentHistory loanId={repaymentLoanId} onClose={() => setRepaymentLoanId(null)} onChanged={loadLoans} /> : null}
+      {repaymentLoanId !== null ? <LoanRepaymentHistory key={repaymentLoanId} startWithPayment={repaymentStartForm} loanId={repaymentLoanId} onClose={() => setRepaymentLoanId(null)} onChanged={loadLoans} /> : null}
       {historyLoanId !== null ? <DeathLoanHistory loanId={historyLoanId} onChanged={loadLoans} onClose={() => setHistoryLoanId(null)} /> : null}
     </AppShell>
   );

@@ -42,7 +42,7 @@ export function AuditLogView() {
   }, [allowed, page, category, search]);
   if (!allowed) return null;
   return <AppShell>
-    <div className="mb-4"><div className="text-uppercase text-secondary small fw-semibold">Administration</div><h1 className="page-title fw-bold mb-1">Change Logs</h1><p className="text-secondary mb-0">Review employee, loan, grant and payment edits, including previous values and who changed them.</p></div>
+    <div className="mb-4"><h1 className="page-title fw-bold mb-1">Change Logs</h1></div>
     <div className="ledger-tabs mb-4" role="group" aria-label="Change category">{[
       ['employees', 'Employee detail changes'], ['loans', 'Loan changes'], ['payments', 'Payment changes'],
     ].map(([value, label]) => <button key={value} className={`btn ${category === value ? 'btn-dark' : 'btn-outline-secondary'}`} type="button" aria-pressed={category === value} onClick={() => { setCategory(value); setPage(1); setSelected(null); }}>{label}</button>)}</div>

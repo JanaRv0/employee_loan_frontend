@@ -20,22 +20,33 @@ async function main() {
       localStorage.setItem('authUser', JSON.stringify({ id: 2, fullName: 'Maya Perera', email: 'maya@example.test', role: 'USER' }));
       localStorage.setItem('authRole', 'USER');
     });
-    const employee = { id: 901, employeeId: 'EMP-0901', nicNumber: '199012345678', fullName: 'Maya Chandrika Perera Jayawardena', isActive: true };
+    const employee = { id: 901, employeeId: 'EMP-0901', nicNumber: '199012345678', fullName: 'Maya Chandrika Perera Jayawardena', isActive: true, marriedStatus: 'SINGLE' };
     const loan = { id: 12, amount: '50000.00', dateIssued: '2025-06-01', employee, loan: { loanName: 'Medical Loan' }, createdBy: { id: 2, fullName: 'Maya Perera' }, dueDate: '2026-06-01', repaymentStatus: 'OVERDUE' };
     let payments = [{ id: 1, amount: '10000.00', datePaid: '2025-07-01', reference: 'RCPT-001', createdAt: '2025-07-01T10:00:00Z', createdBy: { id: 2, fullName: 'Maya Perera' } }];
+    const directory = [employee, { ...employee, id: 902, employeeId: 'EMP-0902', fullName: 'Inactive Employee', isActive: false }, { ...employee, id: 903, employeeId: 'EMP-0903', fullName: 'Retired Employee', dateOfRetirement: '2000-01-01' }];
+    let users = [{ id: 2, fullName: 'Maya Perera', email: 'maya@example.test', role: 'ADMIN', isActive: true }, { id: 3, fullName: 'Staff Account', email: 'staff@example.test', role: 'USER', isActive: true }];
     let searchSeen = false;
-    const summary = () => ({ ...loan, repaidAmount: payments.reduce((total, row) => total + Number(row.amount), 0).toFixed(2), outstandingAmount: (50000 - payments.reduce((total, row) => total + Number(row.amount), 0)).toFixed(2) });
+    const summary = () => { const repaid = payments.reduce((total, row) => total + Number(row.amount), 0); return { ...loan, repaidAmount: repaid.toFixed(2), outstandingAmount: (50000 - repaid).toFixed(2), repaymentStatus: repaid >= 50000 ? 'PAID' : 'OVERDUE' }; };
     await page.route('**/api/**', async (route) => {
       const url = new URL(route.request().url());
       const path = url.pathname.replace(/^.*\/api/, '');
       const method = route.request().method();
       let body;
-      if (path === '/employees') { searchSeen ||= url.searchParams.get('search') === 'Maya'; body = { data: [employee], meta: { total: 1 } }; }
-      else if (path === '/loans/definitions') body = { loans: [{ id: 1, loanName: 'Medical Loan', maxAmount: '50000' }], fundingTypes: [] };
+      if (path === '/employees') {
+        searchSeen ||= url.searchParams.get('search') === 'Maya';
+        const status = url.searchParams.get('status');
+        const search = (url.searchParams.get('search') || '').toLowerCase();
+        const data = directory.filter((row) => (!search || row.fullName.toLowerCase().includes(search)) && (status === 'retired' ? !!row.dateOfRetirement : status === 'inactive' ? !row.isActive && !row.dateOfRetirement : status === 'active' ? row.isActive && !row.dateOfRetirement : true));
+        body = { data, meta: { total: data.length } };
+      }
+      else if (path === '/users') body = users;
+      else if (path === '/users/3/status' && method === 'PATCH') { users = users.map((user) => user.id === 3 ? { ...user, isActive: route.request().postDataJSON().isActive } : user); body = users[1]; }
+      else if (path === '/loans/definitions') body = { loans: [{ id: 1, loanName: 'Medical Loan', maxAmount: '50000' }], fundingTypes: [{ id: 1, fundingName: 'Funeral Grant', maxAmount: '25000' }, { id: 2, fundingName: 'Employee Death Fund', maxAmount: '50000' }] };
+      else if (path === '/loans/outstanding') { const due = summary(); const data = Number(due.outstandingAmount) > 0 ? [due] : []; body = { data, meta: { total: data.length } }; }
       else if (path === '/loans/medical') body = { data: [summary()], meta: { total: 1 } };
       else if (path === '/loans/death') body = { data: [], meta: { total: 0 } };
       else if (path === '/loans/general/12') body = { ...summary(), payments };
-      else if (path === '/loans/general/12/repayments' && method === 'POST') { const payload = route.request().postDataJSON(); payments.push({ ...payload, id: 2, createdAt: '2026-12-08T08:00:00Z', createdBy: { id: 2, fullName: 'Maya Perera' } }); body = payments.at(-1); }
+      else if (path === '/loans/general/12/repayments' && method === 'POST') { const payload = route.request().postDataJSON(); payments.push({ ...payload, id: payments.length + 1, createdAt: '2026-12-08T08:00:00Z', createdBy: { id: 2, fullName: 'Maya Perera' } }); body = payments.at(-1); }
       else if (path === '/loans/repayments/2' && method === 'PATCH') { const payload = route.request().postDataJSON(); payments = payments.map((row) => row.id === 2 ? { ...row, ...payload } : row); body = payments.at(-1); }
       else if (path === '/loans/history') {
         const transactions = [
@@ -64,37 +75,79 @@ async function main() {
     await page.getByRole('option', { name: /Maya Chandrika/ }).waitFor();
     assert.equal(await picker.inputValue(), 'Maya');
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
-    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
     await page.screenshot({ path: join(output, 'employee-search-desktop.png'), fullPage: true });
     await picker.press('ArrowDown'); await picker.press('Enter');
     assert.equal(await picker.inputValue(), employee.fullName);
     assert.ok(searchSeen, 'Search must reach the server for employees beyond the initial page');
+    await page.getByLabel('Category', { exact: true }).selectOption('funeral');
+    assert.ok(await page.locator('option[value="SPOUSE"]').isDisabled());
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.getByRole('button', { name: 'Repayments & history' }).click();
+    await page.getByRole('button', { name: 'Record payment', exact: true }).click();
     await page.getByRole('heading', { name: employee.fullName }).waitFor();
-    assert.ok(await page.getByText('This loan is overdue.', { exact: false }).isVisible());
-    await page.getByRole('button', { name: 'Record repayment', exact: true }).click();
+    assert.ok(await page.getByRole('dialog').getByText('Overdue', { exact: true }).isVisible());
+    assert.equal(await page.getByRole('searchbox', { name: 'Search payments' }).count(), 0);
     await page.getByRole('textbox', { name: 'Repayment amount', exact: true }).fill('5000');
     await page.getByLabel('Date received', { exact: true }).fill('2026-12-01');
+    await page.getByText('Add receipt reference', { exact: true }).click();
     await page.getByLabel('Receipt / reference', { exact: false }).fill('RCPT-002');
-    await page.getByRole('button', { name: 'Save repayment', exact: true }).click();
-    await page.getByText('Repayment recorded.', { exact: true }).waitFor();
-    await page.locator('.ledger-summary').getByText('LKR 35,000.00', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Save payment', exact: true }).click();
+    await page.getByText('Payment recorded.', { exact: true }).waitFor();
+    await page.locator('.payment-balance').getByText('LKR 35,000.00', { exact: true }).waitFor();
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
     await page.screenshot({ path: join(output, 'repayment-history-desktop.png'), fullPage: true });
-    await page.getByRole('row').filter({ hasText: 'RCPT-002' }).getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByText('Payment history (2)', { exact: true }).click();
+    await page.getByRole('row').filter({ hasText: '1 Dec 2026' }).getByRole('button', { name: 'Details', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit payment', exact: true }).click();
     await page.getByRole('textbox', { name: 'Repayment amount', exact: true }).fill('6000');
     await page.getByRole('button', { name: 'Save correction' }).click();
-    await page.locator('.ledger-summary').getByText('LKR 34,000.00', { exact: true }).waitFor();
-    await page.getByRole('searchbox', { name: 'Search repayments' }).fill('RCPT-001');
-    assert.equal(await page.getByRole('cell', { name: /RCPT-002/ }).count(), 0);
+    await page.locator('.payment-balance').getByText('LKR 34,000.00', { exact: true }).waitFor();
+    await page.getByText('Payment history (2)', { exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.repayment-mobile-card').first().scrollIntoViewIfNeeded();
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
     await page.screenshot({ path: join(output, 'repayment-history-mobile.png'), fullPage: true });
     await page.getByRole('button', { name: 'Close popup' }).click();
     await page.getByRole('button', { name: 'Death Fund & Funeral Grants' }).click();
-    assert.equal(await page.getByRole('button', { name: 'Repayments & history' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Record payment', exact: true }).count(), 0);
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await page.getByRole('link', { name: 'Loan Repayments', exact: true }).click();
+    await page.getByRole('heading', { name: 'Loan Repayments', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Record payment', exact: true }).waitFor();
+    await page.selectOption('select[aria-label="Loan status"]', 'overdue');
+    await page.getByRole('button', { name: 'Record payment', exact: true }).waitFor();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'outstanding-loans-desktop.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Record payment', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Repayment amount', exact: true }).waitFor();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'compact-record-payment.png'), fullPage: true });
+    await page.getByRole('textbox', { name: 'Repayment amount', exact: true }).fill('34000');
+    await page.getByRole('button', { name: 'Save payment', exact: true }).click();
+    await page.getByRole('dialog').getByText('Fully paid', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Record payment', exact: true }).count(), 0);
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'fully-paid-history.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Close popup' }).click();
+    await page.getByText('No overdue loans.', { exact: true }).waitFor();
+    await page.goto(`${origin}/loans`);
+    await page.getByText('Fully paid', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Record payment', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'History', exact: true }).count(), 1);
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await page.getByRole('dialog').getByText('Fully paid', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Record payment', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Close popup' }).click();
+    await page.goto(`${origin}/employees`);
+    await page.getByRole('link', { name: 'Retired Employee', exact: true }).waitFor();
+    assert.equal(await page.getByRole('columnheader').count(), 4);
+    const retiredResponse = page.waitForResponse((response) => response.url().includes('/api/employees?') && new URL(response.url()).searchParams.get('status') === 'retired');
+    await page.selectOption('select[aria-label="Employee status"]', 'retired');
+    await retiredResponse;
+    await page.waitForFunction(() => document.querySelectorAll('tbody > tr').length === 1);
+    await page.getByRole('link', { name: 'Retired Employee', exact: true }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Inactive Employee', exact: true }).count(), 0);
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'employees-simple.png'), fullPage: true });
     await page.evaluate(() => { localStorage.setItem('authRole', 'ADMIN'); });
     await page.goto(`${origin}/audit-logs`);
     for (const label of ['Employee detail changes', 'Loan changes', 'Payment changes']) {
@@ -115,13 +168,14 @@ async function main() {
     await page.getByRole('heading', { name: 'Loan History', exact: true }).waitFor();
     await page.getByRole('cell', { name: /Funeral Grant/ }).waitFor();
     await page.getByRole('cell', { name: /Employee Death Fund/ }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'View history', exact: true }).count(), 4);
+    assert.equal(await page.getByText('Details', { exact: true }).count(), 4);
     for (const [label, category, count] of [['Loans & grants given', 'given', 3], ['Funeral & death-fund payments', 'grants', 2], ['Loan repayments', 'repayments', 1], ['All transactions', 'all', 4]]) {
       const response = page.waitForResponse((response) => response.url().includes('/api/loans/history?') && new URL(response.url()).searchParams.get('category') === category);
       await page.getByRole('button', { name: label, exact: true }).click();
       await response;
-      await page.getByRole('button', { name: 'View history', exact: true }).first().waitFor();
-      assert.equal(await page.getByRole('button', { name: 'View history', exact: true }).count(), count);
+      await page.waitForFunction((expectedCount) => document.querySelectorAll('tbody > tr').length === expectedCount, count);
+      await page.getByText('Details', { exact: true }).first().waitFor();
+      assert.equal(await page.getByText('Details', { exact: true }).count(), count);
     }
     assert.equal(await page.locator('a[href="/loan-issue-logs"], a[href="/payment-logs"], a[href="/requests"]').count(), 0);
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
@@ -134,8 +188,16 @@ async function main() {
     await page.waitForURL('**/audit-logs');
     await page.getByRole('heading', { name: 'Change Logs', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: /approve|reject/i }).count(), 0);
+    await page.goto(`${origin}/users`);
+    await page.getByText('Staff Account', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /remove|delete/i }).count(), 0);
+    await page.getByRole('row').filter({ hasText: 'Staff Account' }).getByText('Manage', { exact: true }).click();
+    await page.getByRole('combobox', { name: 'Status for Staff Account' }).selectOption('inactive');
+    await page.getByRole('row').filter({ hasText: 'Staff Account' }).locator('.badge').getByText('Inactive', { exact: true }).waitFor();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'users-active-inactive.png'), fullPage: true });
     assert.deepEqual(errors, []);
-    console.log('PASS: employee search typing/keyboard selection, staff repayment/correction/search, overdue late payment, grant separation, separate Change Logs and Loan History, funeral and death-fund payments, incoming/outgoing filters, no approval navigation and legacy URL redirect, desktop/mobile screenshots');
+    console.log('PASS: employee search typing/keyboard selection, compact staff repayment/correction, overdue late payment, grant separation, separate Change Logs and Loan History, funeral and death-fund payments, incoming/outgoing filters, outstanding workspace, fully paid history only, compact employee list, active/inactive users without deletion, spouse eligibility and legacy URL redirect, desktop/mobile screenshots');
   } finally { await browser.close(); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
