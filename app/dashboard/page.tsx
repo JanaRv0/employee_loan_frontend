@@ -77,7 +77,7 @@ export default function DashboardPage() {
               Welcome back, {user.fullName.split(' ')[0]}
             </h1>
             <p className="mb-0" style={{ color: 'rgba(226, 232, 240, 0.85)', fontSize: '0.95rem' }}>
-              Track university staff records, loan disbursements, and approval workflows in real time.
+              Track university staff records, loan disbursements, repayments, and change history in real time.
             </p>
           </div>
           <div

@@ -8,7 +8,7 @@ const manrope = Manrope({ subsets: ['latin'], display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Employees Portal | University Employees Union – Jaffna',
-  description: 'University Employees Union – Jaffna employee portal for employee records, loans, and approvals.',
+  description: 'University Employees Union – Jaffna employee portal for employee records, loans, repayments, and change history.',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

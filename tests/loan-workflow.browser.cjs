@@ -37,7 +37,23 @@ async function main() {
       else if (path === '/loans/general/12') body = { ...summary(), payments };
       else if (path === '/loans/general/12/repayments' && method === 'POST') { const payload = route.request().postDataJSON(); payments.push({ ...payload, id: 2, createdAt: '2026-12-08T08:00:00Z', createdBy: { id: 2, fullName: 'Maya Perera' } }); body = payments.at(-1); }
       else if (path === '/loans/repayments/2' && method === 'PATCH') { const payload = route.request().postDataJSON(); payments = payments.map((row) => row.id === 2 ? { ...row, ...payload } : row); body = payments.at(-1); }
-      else if (path === '/audit-logs') body = { data: [{ id: 1, entityType: 'loan_repayment', recordId: 2, action: 'UPDATE', actorId: 2, actorName: 'Maya Perera', employeeName: employee.fullName, employeeNumber: employee.employeeId, oldValues: { amount: '5000.00' }, newValues: { amount: '6000.00' }, changedFields: ['amount'], createdAt: '2026-12-08T08:00:00Z' }], meta: { total: 1 } };
+      else if (path === '/loans/history') {
+        const transactions = [
+          { id: 'LOAN_ISSUED:12', kind: 'LOAN_ISSUED', recordId: 12, loanId: 12, amount: '50000.00', date: '2025-06-01', recordedAt: '2025-06-01T08:00:00Z', employee, recordedBy: { id: 2, fullName: 'Maya Perera' }, benefitName: 'Medical Loan', reference: null, openingBalance: false },
+          { id: 'GRANT_PAYMENT:1', kind: 'GRANT_PAYMENT', recordId: 1, loanId: 7, amount: '15000.00', date: '2026-11-01', recordedAt: '2026-11-01T08:00:00Z', employee, recordedBy: { id: 2, fullName: 'Maya Perera' }, benefitName: 'Funeral Grant', reference: 'DC-001', openingBalance: false },
+          { id: 'GRANT_PAYMENT:2', kind: 'GRANT_PAYMENT', recordId: 2, loanId: 8, amount: '50000.00', date: '2026-11-02', recordedAt: '2026-11-02T08:00:00Z', employee, recordedBy: null, benefitName: 'Employee Death Fund', reference: 'DC-002', openingBalance: true },
+          { id: 'LOAN_REPAYMENT:2', kind: 'LOAN_REPAYMENT', recordId: 2, loanId: 12, amount: '6000.00', date: '2026-12-01', recordedAt: '2026-12-01T08:00:00Z', employee, recordedBy: { id: 2, fullName: 'Maya Perera' }, benefitName: 'Medical Loan', reference: 'RCPT-002', openingBalance: false },
+        ];
+        const category = url.searchParams.get('category');
+        const data = transactions.filter((row) => category === 'given' ? row.kind !== 'LOAN_REPAYMENT' : category === 'grants' ? row.kind === 'GRANT_PAYMENT' : category === 'repayments' ? row.kind === 'LOAN_REPAYMENT' : true);
+        body = { data, meta: { total: data.length } };
+      }
+      else if (path === '/audit-logs') {
+        const category = url.searchParams.get('category');
+        const transaction = category === 'issued' || category === 'paid';
+        body = { data: [{ id: 1, entityType: category === 'issued' ? 'loan_employee' : 'loan_repayment', recordId: 2, action: transaction ? 'INSERT' : 'UPDATE', actorId: 2, actorName: 'Maya Perera', employeeName: employee.fullName, employeeNumber: employee.employeeId,
+          oldValues: transaction ? null : { amount: '5000.00' }, newValues: transaction ? { amount: '6000.00', date_paid: '2026-12-01', date_issued: '2026-12-01', reference: 'RCPT-002' } : { amount: '6000.00' }, changedFields: ['amount'], createdAt: '2026-12-08T08:00:00Z' }], meta: { total: 1 } };
+      }
       else throw new Error(`Unexpected fixture request: ${method} ${path}`);
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     });
@@ -81,11 +97,11 @@ async function main() {
     assert.equal(await page.getByRole('button', { name: 'Repayments & history' }).count(), 0);
     await page.evaluate(() => { localStorage.setItem('authRole', 'ADMIN'); });
     await page.goto(`${origin}/audit-logs`);
-    for (const label of ['Employee detail changes', 'Loan changes', 'Repayment changes', 'Loan issue log', 'Repayment log']) {
+    for (const label of ['Employee detail changes', 'Loan changes', 'Payment changes']) {
       await page.getByRole('button', { name: label, exact: true }).click();
       await page.getByRole('button', { name: 'View changes' }).waitFor();
     }
-    await page.getByRole('button', { name: 'Repayment changes', exact: true }).click();
+    await page.getByRole('button', { name: 'Payment changes', exact: true }).click();
     await page.getByRole('button', { name: 'View changes' }).click();
     await page.getByRole('cell', { name: '5000.00', exact: true }).waitFor();
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
@@ -94,8 +110,32 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 1080 });
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
     await page.screenshot({ path: join(output, 'admin-logs-desktop.png'), fullPage: true });
+    assert.equal(await page.locator('a[href="/requests"]').count(), 0);
+    await page.getByRole('link', { name: 'Loan History', exact: true }).click();
+    await page.getByRole('heading', { name: 'Loan History', exact: true }).waitFor();
+    await page.getByRole('cell', { name: /Funeral Grant/ }).waitFor();
+    await page.getByRole('cell', { name: /Employee Death Fund/ }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'View history', exact: true }).count(), 4);
+    for (const [label, category, count] of [['Loans & grants given', 'given', 3], ['Funeral & death-fund payments', 'grants', 2], ['Loan repayments', 'repayments', 1], ['All transactions', 'all', 4]]) {
+      const response = page.waitForResponse((response) => response.url().includes('/api/loans/history?') && new URL(response.url()).searchParams.get('category') === category);
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await response;
+      await page.getByRole('button', { name: 'View history', exact: true }).first().waitFor();
+      assert.equal(await page.getByRole('button', { name: 'View history', exact: true }).count(), count);
+    }
+    assert.equal(await page.locator('a[href="/loan-issue-logs"], a[href="/payment-logs"], a[href="/requests"]').count(), 0);
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'loan-history-desktop.png'), fullPage: true });
+    for (const route of ['loan-issue-logs', 'payment-logs']) {
+      await page.goto(`${origin}/${route}`);
+      await page.waitForURL('**/loan-history');
+    }
+    await page.goto(`${origin}/requests`);
+    await page.waitForURL('**/audit-logs');
+    await page.getByRole('heading', { name: 'Change Logs', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /approve|reject/i }).count(), 0);
     assert.deepEqual(errors, []);
-    console.log('PASS: employee search typing/keyboard selection, staff repayment/correction/search, overdue late payment, grant separation, five admin tabs, desktop/mobile screenshots');
+    console.log('PASS: employee search typing/keyboard selection, staff repayment/correction/search, overdue late payment, grant separation, separate Change Logs and Loan History, funeral and death-fund payments, incoming/outgoing filters, no approval navigation and legacy URL redirect, desktop/mobile screenshots');
   } finally { await browser.close(); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

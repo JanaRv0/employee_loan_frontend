@@ -63,22 +63,17 @@ const navItems: NavItem[] = [
   },
   {
     href: '/audit-logs',
-    label: 'Activity & Change Logs',
+    label: 'Change Logs',
     section: 'admin',
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5" /></svg>
     ),
   },
   {
-    href: '/requests',
-    label: 'Legacy Requests',
+    href: '/loan-history',
+    label: 'Loan History',
     section: 'admin',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 11l3 3L22 4" />
-        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-      </svg>
-    ),
+    icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M8 14h5" /></svg>,
   },
   {
     href: '/users',
@@ -99,9 +94,9 @@ function getPageLabel(pathname: string | null): string {
   if (pathname.startsWith('/employees/new')) return 'Add Employee';
   if (pathname.startsWith('/employees')) return 'Employee Directory';
   if (pathname.startsWith('/loan-management')) return 'Loan Management';
-  if (pathname.startsWith('/audit-logs')) return 'Audit Logs';
+  if (pathname.startsWith('/audit-logs')) return 'Change Logs';
+  if (pathname.startsWith('/loan-history')) return 'Loan History';
   if (pathname.startsWith('/loans')) return 'Loans & Grants';
-  if (pathname.startsWith('/requests')) return 'Change Requests';
   if (pathname.startsWith('/users')) return 'System Users';
   return 'Admin Portal';
 }
