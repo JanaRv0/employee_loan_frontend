@@ -6,6 +6,8 @@ import { AppShell } from '@/components/app-shell';
 import { apiRequest } from '@/lib/api';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
+import { EmployeePicker } from '@/components/employee-picker';
+import { LoanRepaymentHistory } from '@/components/loan-repayment-history';
 import { DeathLoanHistory } from '@/components/death-loan-history';
 import { EditLoanDialog } from '@/components/edit-loan-dialog';
 import { AmountInput } from '@/components/amount-input';
@@ -22,7 +24,11 @@ function LoansPageContent() {
   const [historyLoanId, setHistoryLoanId] = useState<number | null>(null);
   const [paymentDate, setPaymentDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [loans, setLoans] = useState<LoanItem[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | undefined>();
+  const [repaymentLoanId, setRepaymentLoanId] = useState<number | null>(null);
+  const [listSearch, setListSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [showAssignForm, setShowAssignForm] = useState(false);
   const [showAddAmountForm, setShowAddAmountForm] = useState(false);
   const [selectedLoan, setSelectedLoan] = useState<LoanItem | null>(null);
@@ -47,9 +53,9 @@ function LoansPageContent() {
 
   useEffect(() => {
     loadLoans();
-  }, [activeTab, filterYear]);
+  }, [activeTab, filterYear, page, listSearch]);
 
-  useEffect(() => { setIsAdmin(getAuthUser()?.role === 'ADMIN'); loadEmployees(); loadDefinitions(); }, []);
+  useEffect(() => { setIsAdmin(getAuthUser()?.role === 'ADMIN'); loadDefinitions(); }, []);
 
   async function loadDefinitions() {
     try {
@@ -65,25 +71,16 @@ function LoansPageContent() {
     ? selectedFunding?.maxAmount
     : definitions.loans.find((item) => String(item.id) === formData.loanId)?.maxAmount;
 
-  async function loadEmployees() {
-    try {
-      const res = await apiRequest<{ data: Employee[] }>('/employees?limit=1000');
-      setEmployees(res.data);
-    } catch (e) {
-      console.error('Failed to load employees', e);
-    }
-  }
-
   async function loadLoans() {
     const request = ++latestListRequest.current;
     setLoading(true);
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ page: String(page), limit: '10', search: listSearch });
       if (filterYear !== 'all') {
         params.append('year', filterYear);
       }
-      const res = await apiRequest<{ data: LoanItem[] }>(`/loans/${activeTab}${params.toString() ? `?${params.toString()}` : ''}`);
-      if (request === latestListRequest.current) setLoans(res.data);
+      const res = await apiRequest<{ data: LoanItem[]; meta: { total: number } }>(`/loans/${activeTab}${params.toString() ? `?${params.toString()}` : ''}`);
+      if (request === latestListRequest.current) { setLoans(res.data); setTotal(res.meta.total); }
     } catch (e) {
       if (request === latestListRequest.current) setError('Failed to load loan history.');
     } finally {
@@ -97,7 +94,8 @@ function LoansPageContent() {
     setLoading(true);
 
     if (!maximum || Number(formData.amount) <= 0 || Number(formData.amount) > Number(maximum)) { setError('Amount must be positive and within the selected loan limit.'); setLoading(false); return; }
-    const employee = employees.find((item) => String(item.id) === formData.employeeId);
+    const employee = selectedEmployee;
+    if (!employee) { setError('Select an employee from the search results.'); setLoading(false); return; }
     if (employee && employeeStatus(employee) !== 'Active') { setError(`${employeeStatus(employee)} employees cannot receive new loans or grants.`); setLoading(false); return; }
     const isDeath = formData.loanType !== 'general';
     const endpoint = isDeath ? '/loans/death-assign' : '/loans/assign';
@@ -195,13 +193,7 @@ function LoansPageContent() {
           <form onSubmit={handleAssign} className="row g-4 loan-form-grid">
             <div className="col-12 loan-section-title">Employee &amp; benefit</div>
             <div className="col-md-4">
-              <label className="form-label" htmlFor="loan-employee">Employee</label>
-              <select id="loan-employee" className="form-select" required value={formData.employeeId} onChange={e => setFormData({...formData, employeeId: e.target.value})}>
-                <option value="">Select Employee...</option>
-                {employees.map(emp => (
-                  <option key={emp.id} value={emp.id} disabled={employeeStatus(emp) !== 'Active'}>{emp.fullName || 'Employee'} ({emp.employeeId}){employeeStatus(emp) !== 'Active' ? ` - ${employeeStatus(emp)}` : ''}</option>
-                ))}
-              </select>
+              <EmployeePicker selected={selectedEmployee} onSelect={(employee) => { setSelectedEmployee(employee); setFormData((current) => ({ ...current, employeeId: employee ? String(employee.id) : '' })); }} />
             </div>
             <div className="col-md-4">
               <label className="form-label" htmlFor="loan-category">Category</label>
@@ -226,7 +218,7 @@ function LoansPageContent() {
             )}
             <div className="col-12 loan-section-title">Payment details</div>
             <div className="col-md-3">
-              <label className="form-label" htmlFor="loan-first-payment">First payment (LKR)</label>
+              <label className="form-label" htmlFor="loan-first-payment">{formData.loanType === 'general' ? 'Loan amount (LKR)' : 'First grant payment (LKR)'}</label>
               <AmountInput id="loan-first-payment" label="First payment amount" maximum={maximum} value={formData.amount} onValueChange={(value) => setFormData({ ...formData, amount: value })} />
               <div className="form-text">Maximum: LKR {Number(maximum || 0).toLocaleString()}{formData.loanType !== 'general' ? '. Pay the balance later using Add Amount.' : ''}</div>
             </div>
@@ -298,7 +290,7 @@ function LoansPageContent() {
             <button
               key={tab}
               className={`nav-link text-capitalize px-4 ${activeTab === tab ? 'bg-dark text-white' : 'bg-white border text-secondary'}`}
-              onClick={() => { setActiveTab(tab); setHistoryLoanId(null); setShowAddAmountForm(false); setShowAssignForm(false); }}
+              onClick={() => { setActiveTab(tab); setPage(1); setHistoryLoanId(null); setRepaymentLoanId(null); setShowAddAmountForm(false); setShowAssignForm(false); }}
             >
               {tab === 'death' ? 'Death Fund & Funeral Grants' : `${tab} Loans`}
             </button>
@@ -307,8 +299,10 @@ function LoansPageContent() {
       </div>
 
       {editingLoan ? <EditLoanDialog loan={editingLoan.loan} kind={editingLoan.kind} definitions={definitions} onClose={() => setEditingLoan(null)} onSaved={() => { setEditingLoan(null); setSuccess('Changes saved and recorded in the audit log.'); loadLoans(); }} /> : null}
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3"><div><strong>{total} records</strong><div className="small text-secondary">{activeTab === 'death' ? 'Grant payments are outgoing benefits and do not require repayment.' : 'Medical and personal loans must be repaid within one year. Open a loan to record a repayment.'}</div></div><div><label htmlFor="loan-search" className="visually-hidden">Search loans by employee</label><input id="loan-search" className="form-control" type="search" placeholder="Search employee name or number" value={listSearch} onChange={(event) => { setListSearch(event.target.value); setPage(1); }} /></div></div>
       <DataTable<LoanItem>
         rows={displayedLoans}
+        emptyMessage={loading ? 'Loading records...' : 'No records match this view.'}
         columns={[
           {
             header: 'Employee',
@@ -340,6 +334,10 @@ function LoansPageContent() {
             header: 'Date Issued',
             render: (row) => new Date(row.dateIssued).toLocaleDateString()
           },
+          ...(activeTab !== 'death' ? [
+            { header: 'Repaid / Outstanding', render: (row: LoanItem) => <div><span className="text-success">Rs. {Number(row.repaidAmount || 0).toLocaleString()} repaid</span><div className="fw-bold">Rs. {Number(row.outstandingAmount ?? row.amount).toLocaleString()} remaining</div></div> },
+            { header: 'Repayment deadline', render: (row: LoanItem) => <div><div>{row.dueDate}</div><span className={`badge text-bg-${row.repaymentStatus === 'OVERDUE' ? 'danger' : row.repaymentStatus === 'PAID' ? 'success' : 'light'}`}>{row.repaymentStatus === 'PAID' ? 'Fully repaid' : row.repaymentStatus === 'OVERDUE' ? 'Overdue' : 'Within one year'}</span></div> },
+          ] : []),
           {
             header: 'Notes',
             render: (row) => row.toWhom ? `Deceased: ${row.toWhom.replaceAll('_', ' ')}` : '-'
@@ -348,7 +346,7 @@ function LoansPageContent() {
             header: 'Actions',
             render: (row: LoanItem) => (
               <div className="d-flex flex-wrap gap-3">
-              {isAdmin ? <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setEditingLoan({ loan: row, kind: 'death' })}>Edit</button> : null}
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setEditingLoan({ loan: row, kind: 'death' })}>Edit</button>
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setHistoryLoanId(row.id)}>View more</button>
               <button type="button" disabled={!isAdmin || Number(row.dueAmount || 0) <= 0} title={!isAdmin ? 'Only administrators can record additional payments' : Number(row.dueAmount || 0) <= 0 ? 'Fully paid' : 'Record another instalment'}
                 className="btn btn-sm btn-outline-primary"
@@ -363,9 +361,11 @@ function LoansPageContent() {
                 {Number(row.dueAmount || 0) <= 0 ? 'Fully paid' : 'Add Amount'}
               </button></div>
             )
-          }] : isAdmin ? [{ header: 'Actions', render: (row: LoanItem) => <button className="btn btn-sm btn-outline-secondary" type="button" onClick={() => setEditingLoan({ loan: row, kind: 'general' })}>Edit</button> }] : []),
+          }] : [{ header: 'Actions', render: (row: LoanItem) => <div className="d-flex flex-wrap gap-2"><button className="btn btn-sm btn-dark" type="button" onClick={() => setRepaymentLoanId(row.id)}>Repayments & history</button><button className="btn btn-sm btn-outline-secondary" type="button" onClick={() => setEditingLoan({ loan: row, kind: 'general' })}>Edit loan</button></div> }]),
         ]}
       />
+      <div className="d-flex justify-content-end align-items-center gap-3 mt-3"><button className="btn btn-outline-secondary btn-sm" disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</button><span className="small">Page {page} of {Math.max(1, Math.ceil(total / 10))}</span><button className="btn btn-outline-secondary btn-sm" disabled={loading || page * 10 >= total} onClick={() => setPage(page + 1)}>Next</button></div>
+      {repaymentLoanId !== null ? <LoanRepaymentHistory loanId={repaymentLoanId} onClose={() => setRepaymentLoanId(null)} onChanged={loadLoans} /> : null}
       {historyLoanId !== null ? <DeathLoanHistory loanId={historyLoanId} onChanged={loadLoans} onClose={() => setHistoryLoanId(null)} /> : null}
     </AppShell>
   );

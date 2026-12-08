@@ -16,7 +16,7 @@ export function DeathLoanHistory({ loanId, onClose, onChanged }: { loanId: numbe
   const [editDate, setEditDate] = useState('');
   const [editError, setEditError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setIsAdmin(getAuthUser()?.role === 'ADMIN'); }, []);
+  useEffect(() => { setIsAdmin(!!getAuthUser()); }, []);
   async function savePayment(event: React.FormEvent) {
     event.preventDefault(); if (!editing || busy) return;
     setBusy(true); setEditError('');

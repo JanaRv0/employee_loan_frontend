@@ -604,3 +604,27 @@ a {
 .bulk-save-bar { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 5px 25px rgba(43,29,22,.1); }
 .bulk-editor { border: 0; box-shadow: none; }
 @media (max-width: 575px) { .bulk-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bulk-search { max-width: 100%; } }
+
+/* Employee search keeps complete names visible above the issue form. */
+.loan-form-grid > .col-md-4:has(.employee-picker) { position: relative; z-index: 5; }
+.employee-picker { position: relative; }
+.employee-picker-popup { position: absolute; z-index: 50; top: 100%; left: 0; width: max(100%, 340px); max-width: calc(100vw - 4rem); background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 35px #30201726; overflow: hidden; }
+.employee-picker-list { list-style: none; padding: 0; margin: 0; max-height: 300px; overflow-y: auto; }
+.employee-picker-option { padding: .75rem 1rem; cursor: pointer; border-top: 1px solid #eee; white-space: normal; overflow-wrap: anywhere; }
+.employee-picker-option strong, .employee-picker-option span, .selected-employee strong, .selected-employee span { display: block; }
+.employee-picker-option span { font-size: .8rem; color: #786860; }
+.employee-picker-option:hover, .employee-picker-option.is-active { background: #f5eee8; }
+.employee-picker-option[aria-disabled="true"] { cursor: default; background: #fafafa; }
+.selected-employee { display: block; padding: .5rem 0; overflow-wrap: anywhere; white-space: normal; }
+.ledger-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ledger-summary > div { background: #f8f5f1; border: 1px solid var(--line); border-radius: 14px; padding: 1rem; }
+.ledger-summary span { display: block; color: #786860; font-size: .8rem; margin-bottom: .4rem; }
+.ledger-summary strong { display: block; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ledger-issue { display: flex; align-items: center; gap: 14px; padding: .5rem 0; }
+.ledger-event-dot { width: 12px; height: 12px; flex-shrink: 0; background: #97643d; border-radius: 50%; box-shadow: 0 0 0 5px #f5eee8; }
+.ledger-payment-form { background: #f8f5f1; border: 1px solid var(--line); border-radius: 14px; padding: 1rem; margin-left: 0; margin-right: 0; }
+.ledger-tabs { display: flex; gap: .5rem; flex-wrap: wrap; }
+.ledger-tabs .btn { border-radius: 24px; font-size: .85rem; }
+.ledger-table td { font-variant-numeric: tabular-nums; }
+.repayment-mobile-card { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; overflow-wrap: anywhere; }
+@media (max-width: 575px) { .ledger-summary { grid-template-columns: 1fr; gap: 8px; } .ledger-summary > div { padding: .75rem; } .ledger-summary strong { font-size: 1rem; } }

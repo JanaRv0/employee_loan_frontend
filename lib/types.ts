@@ -42,6 +42,20 @@ export interface LoanItem {
   dueAmount?: string;
   recipientType?: string | null;
   deathCertificateId?: string | null;
+  repaidAmount?: string;
+  outstandingAmount?: string;
+  dueDate?: string;
+  repaymentStatus?: 'OPEN' | 'OVERDUE' | 'PAID';
+  createdBy?: { id: number; fullName: string } | null;
+}
+
+export interface LoanRepayment {
+  id: number;
+  amount: string;
+  datePaid: string;
+  reference?: string | null;
+  createdAt: string;
+  createdBy?: { id: number; fullName: string } | null;
 }
 
 export interface LoanDefinitions {

@@ -63,7 +63,7 @@ const navItems: NavItem[] = [
   },
   {
     href: '/audit-logs',
-    label: 'Audit Logs',
+    label: 'Activity & Change Logs',
     section: 'admin',
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5" /></svg>
@@ -71,7 +71,7 @@ const navItems: NavItem[] = [
   },
   {
     href: '/requests',
-    label: 'Change Requests',
+    label: 'Legacy Requests',
     section: 'admin',
     icon: (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

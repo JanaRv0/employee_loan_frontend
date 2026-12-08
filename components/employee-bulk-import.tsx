@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { readSheet } from 'read-excel-file/browser';
 import { apiRequest } from '@/lib/api';
-import { getAuthUser } from '@/lib/auth';
 import { bulkIssues, calculateRetirement, employeeFormatHelp, importErrors, importFields, mergeEmployee, parseCsv, rowsToDrafts } from '@/lib/employee-import';
 import type { EmployeeDraft, ImportChoices, ImportField } from '@/lib/employee-import';
 import type { Employee } from '@/lib/types';
@@ -31,7 +30,6 @@ export function EmployeeBulkImport({ onError, onMessage }: {
   const [editDraft, setEditDraft] = useState<Partial<EmployeeDraft>>({});
   const [editError, setEditError] = useState('');
   const [reviewLine, setReviewLine] = useState<number | null>(null);
-  const isAdmin = getAuthUser()?.role === 'ADMIN';
   const drafts = rows.map((row) => mergeEmployee(row.existing, row.incoming, row.choices));
   const issues = bulkIssues(drafts).map((errors, index) => [...errors, ...(rows[index].serverError ? [rows[index].serverError!] : [])]);
   const invalid = issues.filter((errors) => errors.length > 0).length;
@@ -133,11 +131,11 @@ export function EmployeeBulkImport({ onError, onMessage }: {
       const messages = new Map(rows.map((row, index) => [row.line, results[index]?.success ? undefined : results[index]?.message || 'This row was not processed. Review and retry.']));
       setRows((current) => current.filter((row) => !completed.has(row.line)).map((row) => ({ ...row, serverError: messages.get(row.line) })));
       const remaining = rows.length - completed.size;
-      setNotice(`${completed.size} ${isAdmin ? 'employee(s) saved' : 'request(s) submitted for approval'}.${remaining ? ` ${remaining} row(s) need correction below.` : ' Upload complete.'}`);
+      setNotice(`${completed.size} employee(s) saved.${remaining ? ` ${remaining} row(s) need correction below.` : ' Upload complete.'}`);
       if (remaining) setFilter('issues');
     } catch (error) {
       setNeedsReload(true);
-      setFileError(`${error instanceof Error ? error.message : 'Upload status could not be confirmed.'} Check saved employees or pending requests before uploading the remaining rows again.`);
+      setFileError(`${error instanceof Error ? error.message : 'Upload status could not be confirmed.'} Check saved employees before uploading the remaining rows again.`);
     } finally { setBusy(false); setProgress(''); }
   }
 
@@ -173,7 +171,7 @@ export function EmployeeBulkImport({ onError, onMessage }: {
           {!visible.length ? <tr><td colSpan={4} className="text-center text-secondary py-4">No rows in this view.</td></tr> : null}
         </tbody></table></div>
       </div>
-      <div className="bulk-save-bar panel-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-3"><div className="small text-secondary">{invalid || pending ? 'Correct all errors and confirm NIC reviews to continue.' : `${ready} employee(s) ready.`} Completed rows will not be submitted again.</div><button className="btn btn-dark" type="button" disabled={busy || needsReload || invalid > 0 || pending > 0} onClick={save}>{busy ? 'Saving...' : isAdmin ? `Continue - Save ${rows.length}` : `Continue - Submit ${rows.length}`}</button></div>
+      <div className="bulk-save-bar panel-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-3"><div className="small text-secondary">{invalid || pending ? 'Correct all errors and confirm NIC reviews to continue.' : `${ready} employee(s) ready.`} Completed rows will not be submitted again.</div><button className="btn btn-dark" type="button" disabled={busy || needsReload || invalid > 0 || pending > 0} onClick={save}>{busy ? 'Saving...' : `Continue - Save ${rows.length}`}</button></div>
     </> : null}
 
     {editingRow ? <Modal title={`Correct employee - row ${editingRow.line}`} onClose={() => { if (!busy) setEditingLine(null); }}>

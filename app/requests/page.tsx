@@ -43,7 +43,7 @@ export default function RequestsPage() {
     <AppShell>
       <div className="mb-4">
         <div className="text-uppercase text-secondary small fw-semibold">Approval Queue</div>
-        <h1 className="page-title fw-bold">Change Requests</h1>
+        <h1 className="page-title fw-bold">Legacy Change Requests</h1><p className="text-secondary">New staff changes save immediately and appear in Activity &amp; change logs. This page retains older approval requests.</p>
       </div>
       <DataTable<ChangeRequestItem>
         rows={requests}

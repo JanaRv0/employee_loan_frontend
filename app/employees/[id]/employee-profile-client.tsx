@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/app-shell';
+import { LoanRepaymentHistory } from '@/components/loan-repayment-history';
 import { DeathLoanHistory } from '@/components/death-loan-history';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
@@ -16,6 +17,7 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
   const [history, setHistory] = useState<LoanItem[]>([]);
   const [error, setError] = useState('');
   const [historyLoanId, setHistoryLoanId] = useState<number | null>(null);
+  const [repaymentLoanId, setRepaymentLoanId] = useState<number | null>(null);
   const [filterYear, setFilterYear] = useState('all');
 
   function loadEmployee() {
@@ -120,9 +122,10 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
           { header: 'Recipient', render: (row) => row.toWhom ?? 'Employee' },
           { header: 'Amount', render: (row) => row.amount },
           { header: 'Date', render: (row) => row.dateIssued?.slice(0, 10) },
-          { header: 'History', render: (row) => row.fundingType ? <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setHistoryLoanId(row.id)}>View more</button> : '-' },
+          { header: 'History', render: (row) => row.fundingType ? <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setHistoryLoanId(row.id)}>View more</button> : <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setRepaymentLoanId(row.id)}>Repayments &amp; history</button> },
         ]}
       />
+      {repaymentLoanId !== null ? <LoanRepaymentHistory loanId={repaymentLoanId} onChanged={loadEmployee} onClose={() => setRepaymentLoanId(null)} /> : null}
       {historyLoanId !== null ? <DeathLoanHistory loanId={historyLoanId} onChanged={loadEmployee} onClose={() => setHistoryLoanId(null)} /> : null}
     </AppShell>
   );

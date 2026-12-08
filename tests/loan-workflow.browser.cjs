@@ -1,0 +1,101 @@
+// Browser smoke checks with isolated API fixtures; never writes to the configured app database.
+// Set PLAYWRIGHT_MODULE if Playwright is installed outside this project's node_modules.
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assert = require('node:assert/strict');
+const { mkdirSync } = require('node:fs');
+const { join } = require('node:path');
+const output = process.env.UI_CHECK_OUTPUT || join(__dirname, '../node_modules/.cache/loan-ui-check');
+const origin = process.env.UI_CHECK_ORIGIN || 'http://localhost:3100';
+
+async function main() {
+  mkdirSync(output, { recursive: true });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      if (localStorage.getItem('authToken')) return;
+      localStorage.setItem('authToken', 'isolated-ui-test');
+      localStorage.setItem('authUser', JSON.stringify({ id: 2, fullName: 'Maya Perera', email: 'maya@example.test', role: 'USER' }));
+      localStorage.setItem('authRole', 'USER');
+    });
+    const employee = { id: 901, employeeId: 'EMP-0901', nicNumber: '199012345678', fullName: 'Maya Chandrika Perera Jayawardena', isActive: true };
+    const loan = { id: 12, amount: '50000.00', dateIssued: '2025-06-01', employee, loan: { loanName: 'Medical Loan' }, createdBy: { id: 2, fullName: 'Maya Perera' }, dueDate: '2026-06-01', repaymentStatus: 'OVERDUE' };
+    let payments = [{ id: 1, amount: '10000.00', datePaid: '2025-07-01', reference: 'RCPT-001', createdAt: '2025-07-01T10:00:00Z', createdBy: { id: 2, fullName: 'Maya Perera' } }];
+    let searchSeen = false;
+    const summary = () => ({ ...loan, repaidAmount: payments.reduce((total, row) => total + Number(row.amount), 0).toFixed(2), outstandingAmount: (50000 - payments.reduce((total, row) => total + Number(row.amount), 0)).toFixed(2) });
+    await page.route('**/api/**', async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname.replace(/^.*\/api/, '');
+      const method = route.request().method();
+      let body;
+      if (path === '/employees') { searchSeen ||= url.searchParams.get('search') === 'Maya'; body = { data: [employee], meta: { total: 1 } }; }
+      else if (path === '/loans/definitions') body = { loans: [{ id: 1, loanName: 'Medical Loan', maxAmount: '50000' }], fundingTypes: [] };
+      else if (path === '/loans/medical') body = { data: [summary()], meta: { total: 1 } };
+      else if (path === '/loans/death') body = { data: [], meta: { total: 0 } };
+      else if (path === '/loans/general/12') body = { ...summary(), payments };
+      else if (path === '/loans/general/12/repayments' && method === 'POST') { const payload = route.request().postDataJSON(); payments.push({ ...payload, id: 2, createdAt: '2026-12-08T08:00:00Z', createdBy: { id: 2, fullName: 'Maya Perera' } }); body = payments.at(-1); }
+      else if (path === '/loans/repayments/2' && method === 'PATCH') { const payload = route.request().postDataJSON(); payments = payments.map((row) => row.id === 2 ? { ...row, ...payload } : row); body = payments.at(-1); }
+      else if (path === '/audit-logs') body = { data: [{ id: 1, entityType: 'loan_repayment', recordId: 2, action: 'UPDATE', actorId: 2, actorName: 'Maya Perera', employeeName: employee.fullName, employeeNumber: employee.employeeId, oldValues: { amount: '5000.00' }, newValues: { amount: '6000.00' }, changedFields: ['amount'], createdAt: '2026-12-08T08:00:00Z' }], meta: { total: 1 } };
+      else throw new Error(`Unexpected fixture request: ${method} ${path}`);
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await page.goto(`${origin}/loans`);
+    await page.getByRole('button', { name: 'Assign New Loan' }).click();
+    const picker = page.getByRole('combobox', { name: 'Search employee' });
+    await picker.fill('Maya');
+    await page.getByRole('option', { name: /Maya Chandrika/ }).waitFor();
+    assert.equal(await picker.inputValue(), 'Maya');
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'employee-search-desktop.png'), fullPage: true });
+    await picker.press('ArrowDown'); await picker.press('Enter');
+    assert.equal(await picker.inputValue(), employee.fullName);
+    assert.ok(searchSeen, 'Search must reach the server for employees beyond the initial page');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: 'Repayments & history' }).click();
+    await page.getByRole('heading', { name: employee.fullName }).waitFor();
+    assert.ok(await page.getByText('This loan is overdue.', { exact: false }).isVisible());
+    await page.getByRole('button', { name: 'Record repayment', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Repayment amount', exact: true }).fill('5000');
+    await page.getByLabel('Date received', { exact: true }).fill('2026-12-01');
+    await page.getByLabel('Receipt / reference', { exact: false }).fill('RCPT-002');
+    await page.getByRole('button', { name: 'Save repayment', exact: true }).click();
+    await page.getByText('Repayment recorded.', { exact: true }).waitFor();
+    await page.locator('.ledger-summary').getByText('LKR 35,000.00', { exact: true }).waitFor();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'repayment-history-desktop.png'), fullPage: true });
+    await page.getByRole('row').filter({ hasText: 'RCPT-002' }).getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Repayment amount', exact: true }).fill('6000');
+    await page.getByRole('button', { name: 'Save correction' }).click();
+    await page.locator('.ledger-summary').getByText('LKR 34,000.00', { exact: true }).waitFor();
+    await page.getByRole('searchbox', { name: 'Search repayments' }).fill('RCPT-001');
+    assert.equal(await page.getByRole('cell', { name: /RCPT-002/ }).count(), 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.repayment-mobile-card').first().scrollIntoViewIfNeeded();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'repayment-history-mobile.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Close popup' }).click();
+    await page.getByRole('button', { name: 'Death Fund & Funeral Grants' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Repayments & history' }).count(), 0);
+    await page.evaluate(() => { localStorage.setItem('authRole', 'ADMIN'); });
+    await page.goto(`${origin}/audit-logs`);
+    for (const label of ['Employee detail changes', 'Loan changes', 'Repayment changes', 'Loan issue log', 'Repayment log']) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await page.getByRole('button', { name: 'View changes' }).waitFor();
+    }
+    await page.getByRole('button', { name: 'Repayment changes', exact: true }).click();
+    await page.getByRole('button', { name: 'View changes' }).click();
+    await page.getByRole('cell', { name: '5000.00', exact: true }).waitFor();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'admin-change-detail-mobile.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Close popup' }).click();
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: join(output, 'admin-logs-desktop.png'), fullPage: true });
+    assert.deepEqual(errors, []);
+    console.log('PASS: employee search typing/keyboard selection, staff repayment/correction/search, overdue late payment, grant separation, five admin tabs, desktop/mobile screenshots');
+  } finally { await browser.close(); }
+}
+main().catch((error) => { console.error(error); process.exitCode = 1; });

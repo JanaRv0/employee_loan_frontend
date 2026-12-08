@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
-import { getAuthUser } from '@/lib/auth';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
@@ -14,7 +13,6 @@ import { getPhotoUrl } from '@/lib/image-utils';
 
 export default function EmployeeDirectoryPage() {
   const router = useRouter();
-  const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [page, setPage] = useState(1);
@@ -27,12 +25,6 @@ export default function EmployeeDirectoryPage() {
   const [loadingId, setLoadingId] = useState<number | null>(null);
 
   useEffect(() => {
-    // Get current user role for UI protection
-    const user = getAuthUser();
-    if (user) {
-      setCurrentUserRole(user.role);
-    }
-
     const params = new URLSearchParams({ search: query, page: String(page), limit: '10', sortBy, sortOrder });
     if (missingPhotoOnly) params.append('missingPhoto', 'true');
 
@@ -69,10 +61,9 @@ export default function EmployeeDirectoryPage() {
     setLoadingId(employee.id); setError(''); setSuccess('');
     try {
       await apiRequest(`/employees/${employee.id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
-      if (currentUserRole === 'ADMIN') {
         setEmployees((current) => current.map((row) => row.id === employee.id ? { ...row, isActive } : row));
         setSuccess(`Employee marked ${isActive ? 'Active' : 'Inactive'}.`);
-      } else setSuccess('Status change sent to Admin for approval.');
+
     } catch (error) { setError(error instanceof Error ? error.message : 'Unable to update employee status.'); }
     finally { setLoadingId(null); }
   }
