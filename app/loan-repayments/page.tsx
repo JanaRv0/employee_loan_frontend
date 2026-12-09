@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ReportButton } from '@/components/report-button';
+import { allReportPages, loanReport } from '@/lib/print-report';
 import { AppShell } from '@/components/app-shell';
 import { LoanRepaymentHistory } from '@/components/loan-repayment-history';
 import { apiRequest } from '@/lib/api';
@@ -36,6 +38,7 @@ export default function LoanRepaymentsPage() {
   if (!allowed) return null;
   return <AppShell>
     <div className="mb-4"><h1 className="page-title fw-bold mb-1">Loan Repayments</h1><p className="text-secondary mb-0">Choose an employee to record a payment.</p></div>
+    <div className="report-toolbar mb-4"><div><strong>Outstanding loan report</strong><span>Current balances for the selected status and search</span></div><ReportButton options={[{ label: 'Outstanding loans', load: async () => loanReport(await allReportPages<LoanItem>(`/loans/outstanding?status=${status}&search=${encodeURIComponent(search)}`), `Outstanding loans - ${status}${search ? ` - Search: ${search}` : ''}`) }]} /></div>
     <div className="d-flex flex-wrap gap-3 mb-3"><div className="flex-grow-1"><label className="visually-hidden" htmlFor="due-search">Find employee</label><input id="due-search" type="search" className="form-control" placeholder="Search name, employee number or NIC" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></div>
       <select className="form-select w-auto" aria-label="Loan status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="all">All outstanding</option><option value="overdue">Overdue</option></select></div>
     {error ? <p role="alert" className="text-danger">{error}</p> : null}

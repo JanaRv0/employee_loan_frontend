@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import { ReportButton } from './report-button';
+import { reportMoney } from '@/lib/print-report';
 import { AmountInput } from './amount-input';
 import { getAuthUser } from '@/lib/auth';
 import type { DeathLoanPayment, LoanItem } from '@/lib/types';
@@ -54,6 +56,7 @@ export function DeathLoanHistory({ loanId, onClose, onChanged }: { loanId: numbe
       <button className="btn btn-outline-secondary btn-sm" onClick={onClose} type="button">Close history</button>
     </div>
     {error ? <p className="text-danger" role="alert">{error}</p> : !loan ? <p role="status">Loading payments...</p> : <>
+      <div className="mb-3"><ReportButton options={[{ label: 'Benefit payment history', load: async () => ({ title: `Benefit #${loan.id} - Payment history`, subtitle: `${loan.employee?.fullName || ''} / ${loan.employee?.employeeId || ''} / ${loan.fundingType?.fundingName || ''}`, summary: [['Disbursed (LKR)', reportMoney(loan.amount)], ['Remaining payable (LKR)', reportMoney(loan.dueAmount || 0)]], columns: ['Date', 'Entry', 'Amount (LKR)', 'Recorded by'], rows: loan.payments.map(payment => [payment.entryType === 'LEGACY_BALANCE' ? 'Individual dates unavailable' : payment.datePaid.slice(0, 10), payment.entryType === 'LEGACY_BALANCE' ? 'Earlier payments / opening balance' : 'Payment', reportMoney(payment.amount), payment.createdBy?.fullName || 'Not recorded']) }) }]} /></div>
       <p>{loan.employee?.fullName || loan.employee?.employeeId} · {(loan.recipientType || loan.toWhom)?.replaceAll('_', ' ')}</p>
       <div className="payment-balance mb-3"><div><span className="small text-secondary">Paid to date</span><strong className="d-block fs-4">LKR {money(loan.amount)}</strong></div><div className="text-end">{Number(loan.dueAmount || 0) <= 0 ? <span className="badge text-bg-success">Fully paid</span> : <><span className="small text-secondary">Remaining</span><strong className="d-block">LKR {money(loan.dueAmount || 0)}</strong></>}</div></div>
       <details className="compact-disclosure mb-3"><summary>Benefit details</summary><div className="small text-secondary pt-2">{loan.fundingType?.fundingName}<br />Total: LKR {money(Number(loan.amount) + Number(loan.dueAmount || 0))}{loan.deathCertificateId ? <div>Certificate: {loan.deathCertificateId}</div> : null}</div></details>

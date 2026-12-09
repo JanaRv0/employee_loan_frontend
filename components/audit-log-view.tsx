@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ReportButton } from '@/components/report-button';
+import { allReportPages } from '@/lib/print-report';
 import { AppShell } from '@/components/app-shell';
 import { Modal } from '@/components/modal';
 import { apiRequest } from '@/lib/api';
@@ -43,6 +45,10 @@ export function AuditLogView() {
   if (!allowed) return null;
   return <AppShell>
     <div className="mb-4"><h1 className="page-title fw-bold mb-1">Change Logs</h1></div>
+    <div className="report-toolbar mb-4"><div><strong>Change log report</strong><span>Staff activity and recorded corrections</span></div><ReportButton monthly options={[{ label: 'Current change category', load: async () => {
+      const records = await allReportPages<AuditEntry>(`/audit-logs?category=${category}&search=${encodeURIComponent(search)}`);
+      return { title: `Change logs - ${category}`, subtitle: search ? `Search: ${search}` : 'All employees', columns: ['Recorded at', 'Staff member', 'Employee / record', 'Changed fields'], dates: records.map(row => new Date(row.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })), rows: records.map(row => [new Date(row.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Colombo' }), row.actorName || 'System / database', `${row.employeeName || ''} / ${row.employeeNumber || ''} / ${entities[row.entityType] || row.entityType} #${row.recordId}`, row.changedFields.map(field => field.replaceAll('_', ' ')).join(', ')]) };
+    } }]} /></div>
     <div className="ledger-tabs mb-4" role="group" aria-label="Change category">{[
       ['employees', 'Employee detail changes'], ['loans', 'Loan changes'], ['payments', 'Payment changes'],
     ].map(([value, label]) => <button key={value} className={`btn ${category === value ? 'btn-dark' : 'btn-outline-secondary'}`} type="button" aria-pressed={category === value} onClick={() => { setCategory(value); setPage(1); setSelected(null); }}>{label}</button>)}</div>

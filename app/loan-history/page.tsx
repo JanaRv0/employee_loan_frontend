@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ReportButton } from '@/components/report-button';
+import { allReportPages } from '@/lib/print-report';
 import { AppShell } from '@/components/app-shell';
 import { DeathLoanHistory } from '@/components/death-loan-history';
 import { LoanRepaymentHistory } from '@/components/loan-repayment-history';
@@ -57,6 +59,10 @@ export default function LoanHistoryPage() {
   if (!allowed) return null;
   return <AppShell>
     <div className="mb-4"><h1 className="page-title fw-bold mb-1">Loan History</h1></div>
+    <div className="report-toolbar mb-4"><div><strong>Transaction reports</strong><span>Print the selected category and search, across all pages</span></div><ReportButton monthly options={[{ label: categories.find(([key]) => key === category)?.[1] || 'Transactions', load: async () => {
+      const records = await allReportPages<Transaction>(`/loans/history?category=${category}&search=${encodeURIComponent(search)}`);
+      return { title: categories.find(([key]) => key === category)?.[1] || 'Transactions', subtitle: search ? `Search: ${search}` : 'All employees', totalColumns: category === 'all' ? [] : [4], columns: ['Date', 'Employee / number', 'Benefit / loan', 'Transaction', 'Amount (LKR)', 'Reference', 'Recorded by'], dates: records.map(row => row.openingBalance ? '' : row.date), rows: records.map(row => [row.openingBalance ? 'Individual dates unavailable' : row.date, `${row.employee.fullName || ''} / ${row.employee.employeeId}`, `${row.benefitName} #${row.loanId}`, row.kind.replaceAll('_', ' '), money(row.amount), row.reference || '-', row.recordedBy?.fullName || 'Not recorded']), note: 'Earlier grant opening balances have no individual transaction dates and are excluded from monthly reports. Loans issued, grant payouts and repayments are separate transaction categories.' };
+    } }]} /></div>
     <div className="ledger-tabs mb-3" role="group" aria-label="History category">{categories.map(([value, label]) => <button key={value} type="button" className={`btn ${category === value ? 'btn-dark' : 'btn-outline-secondary'}`} aria-pressed={category === value} onClick={() => { setCategory(value); setPage(1); }}>{label}</button>)}</div>
     <label className="visually-hidden" htmlFor="history-search">Search loan history</label><input id="history-search" className="form-control mb-3" type="search" placeholder="Search history" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
     {error ? <div className="alert alert-danger" role="alert">{error}</div> : null}
@@ -66,7 +72,7 @@ export default function LoanHistoryPage() {
         <td><div className="fw-semibold">{row.employee.fullName || row.employee.employeeId}</div><div className="small text-secondary">{row.employee.employeeId} / {row.benefitName}</div></td>
         <td><span className={`badge ${row.kind === 'LOAN_REPAYMENT' ? 'text-bg-success' : 'text-bg-light'}`}>{row.kind === 'LOAN_ISSUED' ? 'Loan given' : row.kind === 'GRANT_PAYMENT' ? row.openingBalance ? 'Earlier grant payments' : 'Grant / fund payment' : 'Repayment received'}</span></td>
         <td className="text-end fw-semibold">{money(row.amount)}</td>
-        <td><details className="row-more"><summary>Details</summary><div className="small pt-2">{row.recordedBy?.fullName || 'Recorder unavailable'}<br />{new Date(row.recordedAt).toLocaleString()}{row.reference ? <div>Reference: {row.reference}</div> : null}<button type="button" className="btn btn-outline-secondary btn-sm mt-2" onClick={() => setSelected(row)}>History</button></div></details></td>
+        <td><button type="button" className="btn btn-outline-primary btn-sm mb-2" onClick={() => setSelected(row)}>View history</button><details className="row-more"><summary>Details</summary><div className="small pt-2">{row.recordedBy?.fullName || 'Recorder unavailable'}<br />{new Date(row.recordedAt).toLocaleString()}{row.reference ? <div>Reference: {row.reference}</div> : null}<button type="button" className="btn btn-outline-secondary btn-sm mt-2" onClick={() => setSelected(row)}>History</button></div></details></td>
       </tr>)}
       {!rows.length ? <tr><td colSpan={5} className="text-center text-secondary py-4">{loading ? 'Loading transactions...' : 'No transactions match this view.'}</td></tr> : null}
     </tbody></table></div>

@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { ReportButton } from '@/components/report-button';
+import { loanReport, reportMoney } from '@/lib/print-report';
 import { AppShell } from '@/components/app-shell';
 import { LoanRepaymentHistory } from '@/components/loan-repayment-history';
 import { DeathLoanHistory } from '@/components/death-loan-history';
@@ -98,7 +100,10 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
       </div>
 
       <div className="d-flex justify-content-between align-items-center mb-3">
-        <h2 className="h5 fw-bold mb-0">Financial History</h2>
+        <div><h2 className="h5 fw-bold mb-2">Financial History</h2>{employee ? <ReportButton monthly options={[{ label: 'Employee loan & benefit history', load: async () => {
+          const complete = await Promise.all(history.map(async row => row.fundingType ? row : ({ ...await apiRequest<LoanItem>(`/loans/general/${row.id}`), employee })));
+          return { ...loanReport(complete, 'Employee financial history'), subtitle: `${employee.fullName || ''} / ${employee.employeeId} / ${employee.department || ''}` };
+        } }]} /> : null}</div>
         {availableYears.length > 0 && (
           <div className="d-flex align-items-center gap-2">
             <label className="small text-secondary fw-semibold">Filter by Year:</label>
@@ -120,7 +125,7 @@ export default function EmployeeProfileClient({ id }: Readonly<{ id: string }>) 
         columns={[
           { header: 'Type', render: (row) => row.loan?.loanName ?? row.fundingType?.fundingName },
           { header: 'Recipient', render: (row) => row.toWhom ?? 'Employee' },
-          { header: 'Amount', render: (row) => row.amount },
+          { header: 'Amount (LKR)', render: (row) => reportMoney(row.amount) },
           { header: 'Date', render: (row) => row.dateIssued?.slice(0, 10) },
           { header: 'History', render: (row) => row.fundingType ? <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setHistoryLoanId(row.id)}>View more</button> : <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setRepaymentLoanId(row.id)}>Repayments &amp; history</button> },
         ]}

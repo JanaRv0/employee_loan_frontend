@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { ReportButton } from '@/components/report-button';
+import { allReportPages, loanReport } from '@/lib/print-report';
 import { AppShell } from '@/components/app-shell';
 import { apiRequest } from '@/lib/api';
 import { ActionMenu } from '@/components/action-menu';
@@ -172,7 +174,7 @@ function LoansPageContent() {
 
       <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
         <div>
-          <h1 className="page-title fw-bold mb-1">Loans &amp; Grants</h1>
+          <h1 className="page-title fw-bold mb-1">Loans &amp; Grants</h1><p className="text-secondary small mb-0">Track issued loans, balances and payments. Open history for a full statement.</p>
         </div>
         <button
           className={`btn ${showAssignForm ? 'btn-outline-secondary' : 'btn-dark'} btn-lg`}
@@ -185,6 +187,11 @@ function LoansPageContent() {
         </button>
       </div>
 
+      <div className="report-toolbar mb-4"><div><strong>Financial reports</strong><span>All employees, any month, with current balances</span></div><ReportButton monthly options={[
+        { label: 'All employee loans', load: async () => loanReport((await Promise.all(['medical', 'personal'].map(kind => allReportPages<LoanItem>(`/loans/${kind}`)))).flat(), 'All employee loans') },
+        { label: 'Loans & grants', load: async () => loanReport((await Promise.all(['medical', 'personal', 'death'].map(kind => allReportPages<LoanItem>(`/loans/${kind}`)))).flat(), 'Employee loans & grants') },
+        { label: `Current view: ${activeTab}`, load: async () => loanReport(await allReportPages<LoanItem>(`/loans/${activeTab}?search=${encodeURIComponent(listSearch)}${filterYear !== 'all' ? `&year=${filterYear}` : ''}`), `${activeTab} records${listSearch ? ` - Search: ${listSearch}` : ''}${filterYear !== 'all' ? ` - ${filterYear}` : ''}`) },
+      ]} /></div>
       {(showAssignForm || showAddAmountForm) && (
         <div className="panel-card loan-form-panel p-4 mb-4">
           {showAssignForm ? (
@@ -301,6 +308,7 @@ function LoansPageContent() {
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3"><div><strong>{total} records</strong></div><div><label htmlFor="loan-search" className="visually-hidden">Search loans by employee</label><input id="loan-search" className="form-control" type="search" placeholder="Search employee name or number" value={listSearch} onChange={(event) => { setListSearch(event.target.value); setPage(1); }} /></div></div>
       <DataTable<LoanItem> rows={displayedLoans} emptyMessage={loading ? 'Loading...' : 'No matching records.'} columns={[
         { header: 'Employee', render: (row) => <div><strong>{row.employee?.fullName || row.employee?.employeeId}</strong><div className="small text-secondary">{row.employee?.employeeId}</div></div> },
+        { header: 'Issued', render: (row) => <span className="small">{row.dateIssued?.slice(0, 10)}<span className="d-block text-secondary">#{row.id}</span></span> },
         { header: 'Type', render: (row) => row.loan?.loanName || row.fundingType?.fundingName },
         { header: 'Amount (LKR)', render: (row) => <strong>{Number(activeTab === 'death' ? Number(row.amount) + Number(row.dueAmount || 0) : row.amount).toLocaleString()}</strong> },
         { header: activeTab === 'death' ? 'Still to pay (LKR)' : 'Amount due (LKR)', render: (row) => {
@@ -314,7 +322,7 @@ function LoansPageContent() {
             { label: 'Edit grant', onSelect: () => setEditingLoan({ loan: row, kind: 'death' }) },
             ...(isAdmin && Number(row.dueAmount || 0) > 0 ? [{ label: 'Add payment', onSelect: () => { setSelectedLoan(row); setAddAmountValue(''); setPaymentDate(new Date().toLocaleDateString('en-CA')); setShowAssignForm(false); setShowAddAmountForm(true); } }] : []),
           ]} />
-        </div> : Number(row.outstandingAmount ?? row.amount) <= 0 ? <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button> : <div className="d-flex gap-2 align-items-center"><button type="button" className="btn btn-primary btn-sm" onClick={() => { setRepaymentStartForm(true); setRepaymentLoanId(row.id); }}>Record payment</button><ActionMenu label={`Loan actions for ${row.employee?.fullName || row.employee?.employeeId}`} items={[
+        </div> : Number(row.outstandingAmount ?? row.amount) <= 0 ? <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button> : <div className="d-flex gap-2 align-items-center"><button type="button" className="btn btn-primary btn-sm" onClick={() => { setRepaymentStartForm(true); setRepaymentLoanId(row.id); }}>Record payment</button><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button><ActionMenu label={`Loan actions for ${row.employee?.fullName || row.employee?.employeeId}`} items={[
           { label: 'History', onSelect: () => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); } },
           { label: 'Edit loan', onSelect: () => setEditingLoan({ loan: row, kind: 'general' }) },
         ]} /></div> },

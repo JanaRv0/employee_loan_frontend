@@ -44,7 +44,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuAction[
   }
   return <>
     <button ref={trigger} className="action-menu-trigger" type="button" aria-label={label} aria-haspopup="menu" aria-expanded={!!position} aria-controls={position ? id : undefined} onClick={toggle}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" /></svg>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" /></svg><span>More</span>
     </button>
     {position ? createPortal(<div ref={menu} id={id} className="action-menu-popup" role="menu" aria-label={label} style={position} onKeyDown={(event) => {
       if (event.key === 'Escape') { event.preventDefault(); setPosition(null); trigger.current?.focus(); }

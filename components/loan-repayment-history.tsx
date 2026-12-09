@@ -3,6 +3,8 @@
 import { Fragment, useEffect, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import type { LoanItem, LoanRepayment } from '@/lib/types';
+import { ReportButton } from './report-button';
+import { repaymentReport } from '@/lib/print-report';
 import { Modal } from './modal';
 import { AmountInput } from './amount-input';
 
@@ -59,6 +61,7 @@ export function LoanRepaymentHistory({ loanId, onClose, onChanged, startWithPaym
   }
   return <Modal compact title={paid ? 'Loan history' : showForm ? 'Record payment' : 'Loan details'} onClose={onClose}>
     {!loan ? <p role="status">{error || 'Loading...'}</p> : <>
+      <div className="mb-3"><ReportButton options={[{ label: "Loan repayment statement", load: async () => repaymentReport(loan) }]} /></div>
       <h3 className="h5 mb-1">{loan.employee?.fullName || loan.employee?.employeeId}</h3>
       <p className="small text-secondary mb-3">{loan.employee?.employeeId} / {loan.loan?.loanName}</p>
       <div className="payment-balance mb-3"><div><span className="small text-secondary">{paid ? 'Loan amount' : 'Amount due'}</span><strong className="d-block fs-4">LKR {money(paid ? loan.amount : loan.outstandingAmount || 0)}</strong></div><div className="text-end">{paid ? <span className="badge text-bg-success">Fully paid</span> : <><div className="small">Due {loan.dueDate ? dateLabel(loan.dueDate) : '-'}</div>{loan.repaymentStatus === 'OVERDUE' ? <span className="badge text-bg-danger">Overdue</span> : null}</>}</div></div>

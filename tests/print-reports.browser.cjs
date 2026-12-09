@@ -1,0 +1,75 @@
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const origin = process.env.UI_CHECK_ORIGIN || 'http://localhost:3100';
+const output = path.join(__dirname, '../node_modules/.cache/report-ui-check');
+(async () => {
+ fs.mkdirSync(output, { recursive: true });
+ const browser = await chromium.launch({ channel: 'chrome', headless: true });
+ try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1050 } });
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await page.addInitScript(() => {
+   localStorage.setItem('authToken', 'report-fixture'); localStorage.setItem('authRole', 'ADMIN');
+   localStorage.setItem('authUser', JSON.stringify({ id: 1, fullName: 'Report Staff', role: 'ADMIN', email: 'staff@example.test' }));
+  });
+  const employee = { id: 1, employeeId: 'EMP-001', fullName: 'A & B <script>alert(1)</script>', department: 'Technology', faculty: 'Science', phoneNumber: '0771234567', isActive: true };
+  const loan = { id: 201, employee, loan: { loanName: 'Medical loan' }, amount: '50000', dateIssued: '2026-12-09', dueDate: '2027-12-09', repaidAmount: '10000', outstandingAmount: '40000' };
+  let reportPages = [];
+  await page.route('**/api/**', async route => {
+   const url = new URL(route.request().url()); if (url.hostname === 'ui-avatars.com') return route.fulfill({status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"></svg>'}); const endpoint = url.pathname.replace(/^.*\/api/, ''); let body;
+   if (endpoint === '/employees') body = { data: [employee], meta: { total: 1 } };
+   else if (endpoint === '/employees/1') body = { ...employee, loanEmployees: [loan], deathLoanEmployees: [] };
+   else if (endpoint === '/loans/definitions') body = { loans: [], fundingTypes: [] };
+   else if (endpoint === '/loans/medical') {
+    const report = url.searchParams.get('limit') === '200'; const pageNumber = Number(url.searchParams.get('page') || 1);
+    if (report) reportPages.push(pageNumber);
+    body = report ? { data: pageNumber === 1 ? Array.from({ length: 200 }, (_, i) => ({ ...loan, id: i + 1, dateIssued: '2026-11-01' })) : [loan], meta: { total: 201 } } : { data: [loan], meta: { total: 201 } };
+   } else if (endpoint === '/loans/personal' || endpoint === '/loans/death') body = { data: [], meta: { total: 0 } };
+   else if (endpoint === '/loans/general/201') body = { ...loan, payments: [{ id: 1, amount: '10000', datePaid: '2026-12-09', reference: 'R-001', createdAt: '2026-12-09', createdBy: { fullName: 'Cashier' } }] };
+   else throw Error(`Unexpected ${endpoint}`);
+   await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.goto(`${origin}/employees`);
+  await page.getByRole('link', { name: 'View profile', exact: true }).waitFor();
+  await page.screenshot({ path: path.join(output, 'employee-actions-desktop.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+  assert.ok(await page.getByRole('link', { name: 'View profile', exact: true }).isVisible());
+  await page.screenshot({ path: path.join(output, 'employee-actions-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1050 });
+  await page.goto(`${origin}/loans`);
+  await page.getByRole('button', { name: 'Print / PDF', exact: true }).click();
+  await page.getByLabel('Period', { exact: true }).selectOption('month');
+  await page.getByLabel('Month', { exact: true }).fill('2026-12');
+  await page.getByRole('button', { name: 'Preview report', exact: true }).click();
+  const preview = page.frameLocator('iframe[title="Print report preview"]');
+  await preview.getByRole('heading', { name: 'All employee loans - 2026-12', exact: true }).waitFor();
+  assert.deepEqual(reportPages, [1, 2]);
+  assert.equal(await preview.locator('tbody tr').count(), 1);
+  assert.ok((await preview.locator('tbody').innerText()).includes(employee.fullName));
+  assert.equal(await preview.locator('script').count(), 0);
+  assert.equal(await preview.locator('header img').evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }), true);
+  await page.locator('iframe').evaluate(frame => { frame.contentWindow.print = () => { frame.dataset.printed = 'yes'; }; });
+  await page.getByRole('button', { name: 'Print / Save PDF', exact: true }).click();
+  assert.equal(await page.locator('iframe').getAttribute('data-printed'), 'yes');
+  await page.screenshot({ path: path.join(output, 'monthly-report-preview.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Close popup' }).click();
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByRole('button', { name: 'Print / PDF', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Preview report' }).click();
+  await page.frameLocator('iframe').getByRole('cell', { name: 'R-001', exact: true }).waitFor();
+  await page.frameLocator('iframe').getByRole('cell', { name: '40,000.00', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Close popup' }).last().click();
+  await page.getByRole('button', { name: 'Close popup' }).click();
+  await page.goto(`${origin}/employees/1`);
+  await page.getByRole('button', { name: 'Print / PDF', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview report' }).click();
+  await page.frameLocator('iframe').getByRole('cell', { name: '40,000.00', exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log('PASS: visible actions, mobile overflow, all-page report fetching, monthly filtering, escaped employee data, logo loaded, print invocation, individual repayment statement, employee statement balances');
+ } finally { await browser.close(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });

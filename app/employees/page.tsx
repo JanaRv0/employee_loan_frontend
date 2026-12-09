@@ -77,19 +77,19 @@ export default function EmployeeDirectoryPage() {
           </div>
         </div>
         <div className="directory-table-scroll"><table className="directory-table" aria-label="Employees" aria-busy={loading}>
-          <thead><tr><th>Employee</th><th className="directory-department">Department</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
+          <thead><tr><th>Employee</th><th className="directory-department">Department</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{employees.map((employee) => {
             const currentStatus = employeeStatus(employee);
             const initials = (employee.fullName || employee.employeeId).split(/\s+/).filter(Boolean).map((part) => part[0]).filter(Boolean);
             return <tr key={employee.id}>
-              <td><div className="directory-person"><span className={`directory-avatar tone-${employee.id % 4}`} aria-hidden="true">{initials.length > 1 ? initials[0] + initials[initials.length - 1] : initials[0]}{employee.photoUrl ? <img src={getPhotoUrl(employee.photoUrl, employee.fullName || employee.employeeId)} alt="" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : null}</span><div className="directory-identity"><Link href={`/employees/${employee.id}`}>{employee.fullName || employee.employeeId}</Link><span>{employee.employeeId}</span></div></div></td>
-              <td className="directory-department">{employee.department ? <span className="directory-department-name">{employee.department}</span> : <span className="directory-not-set">Not added</span>}</td>
+              <td><div className="directory-person"><span className={`directory-avatar tone-${employee.id % 4}`} aria-hidden="true">{initials.length > 1 ? initials[0] + initials[initials.length - 1] : initials[0]}{employee.photoUrl ? <img src={getPhotoUrl(employee.photoUrl, employee.fullName || employee.employeeId)} alt="" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : null}</span><div className="directory-identity"><Link href={`/employees/${employee.id}`}>{employee.fullName || employee.employeeId}</Link><span>#{employee.employeeId}{employee.phoneNumber ? ` / ${employee.phoneNumber}` : ""}</span></div></div></td>
+              <td className="directory-department">{employee.department ? <span className="directory-department-name">{employee.department}<small className="d-block text-secondary">{employee.faculty || employee.designation?.replaceAll("_", " ") || ""}</small></span> : <span className="directory-not-set">Not added</span>}</td>
               <td><span className={`directory-status status-${currentStatus.toLowerCase()}`}><i aria-hidden="true" />{currentStatus}</span></td>
-              <td className="directory-row-actions"><ActionMenu label={`Actions for ${employee.fullName || employee.employeeId}`} items={[
+              <td className="directory-row-actions"><div className="table-actions"><Link className="btn btn-primary btn-sm" href={`/employees/${employee.id}`}>View profile</Link><Link className="btn btn-outline-secondary btn-sm" href={`/employees/${employee.id}/edit`}>Edit</Link><ActionMenu label={`Actions for ${employee.fullName || employee.employeeId}`} items={[
                 { label: 'View profile', href: `/employees/${employee.id}` },
                 { label: 'Edit employee', href: `/employees/${employee.id}/edit` },
                 ...(currentStatus !== 'Retired' ? [{ label: employee.isActive === false ? 'Set active' : 'Set inactive', disabled: loadingId === employee.id, onSelect: () => setEmployeeActive(employee, employee.isActive === false) }] : []),
-              ]} /></td>
+              ]} /></div></td>
             </tr>;
           })}{!employees.length ? <tr><td colSpan={4}><div className="directory-empty" role="status"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 4v2" /></svg><strong>{loading ? 'Loading employees...' : 'No employees found'}</strong>{!loading && (query || status !== 'all' || missingPhotoOnly) ? <button type="button" onClick={() => { setQuery(''); setStatus('all'); setMissingPhotoOnly(false); setPage(1); }}>Clear filters</button> : null}</div></td></tr> : null}</tbody>
         </table></div>
