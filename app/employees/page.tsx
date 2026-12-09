@@ -1,14 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppShell } from '@/components/app-shell';
-import { DataTable } from '@/components/data-table';
+import { ActionMenu } from '@/components/action-menu';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
 import type { Employee } from '@/lib/types';
 import { employeeStatus } from '@/lib/employee-status';
-import { EmployeeStatusBadge } from '@/components/employee-status-badge';
 import { getPhotoUrl } from '@/lib/image-utils';
 
 export default function EmployeeDirectoryPage() {
@@ -22,62 +21,80 @@ export default function EmployeeDirectoryPage() {
   const [success, setSuccess] = useState('');
   const [missingPhotoOnly, setMissingPhotoOnly] = useState(false);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const filters = useRef<HTMLDivElement>(null);
   const [loadingId, setLoadingId] = useState<number | null>(null);
 
   useEffect(() => {
-    let current = true;
+    let current = true; setLoading(true); setError('');
     const params = new URLSearchParams({ search: query, status, page: String(page), limit: '10', sortBy, sortOrder });
     if (missingPhotoOnly) params.append('missingPhoto', 'true');
     const timer = setTimeout(() => {
       apiRequest<{ data: Employee[]; meta: { total: number } }>(`/employees?${params}`)
-        .then((result) => { if (current) { setEmployees(result.data); setTotal(result.meta.total); } })
-        .catch((err) => { if (current) { setEmployees([]); setError(err instanceof Error ? err.message : 'Unable to load employees.'); } });
+        .then((result) => { if (current) { setEmployees(result.data); setTotal(result.meta.total); if (page > Math.max(1, Math.ceil(result.meta.total / 10))) setPage(Math.max(1, Math.ceil(result.meta.total / 10))); } })
+        .catch((err) => { if (current) { setEmployees([]); setError(err instanceof Error ? err.message : 'Unable to load employees.'); } })
+        .finally(() => { if (current) setLoading(false); });
     }, 200);
     return () => { current = false; clearTimeout(timer); };
-  }, [query, status, page, sortBy, sortOrder, missingPhotoOnly]);
+  }, [query, status, page, sortBy, sortOrder, missingPhotoOnly, revision]);
 
   async function setEmployeeActive(employee: Employee, isActive: boolean) {
     setLoadingId(employee.id); setError(''); setSuccess('');
     try {
       await apiRequest(`/employees/${employee.id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
-        setEmployees((current) => current.map((row) => row.id === employee.id ? { ...row, isActive } : row));
-        setSuccess(`Employee marked ${isActive ? 'Active' : 'Inactive'}.`);
-
-    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to update employee status.'); }
+      setEmployees((current) => current.map((row) => row.id === employee.id ? { ...row, isActive } : row));
+      setSuccess(`Employee marked ${isActive ? 'Active' : 'Inactive'}.`);
+      setRevision((value) => value + 1);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update employee status.'); }
     finally { setLoadingId(null); }
   }
 
-  return (
-    <AppShell>
-      <FeedbackToast message={error} onClose={() => setError('')} />
-      <FeedbackToast message={success} variant="success" onClose={() => setSuccess('')} />
-      <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
-        <div>
-          <h1 className="page-title fw-bold mb-1">Employees</h1>
-
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const dismiss = (event: PointerEvent) => { if (!filters.current?.contains(event.target as Node)) setFiltersOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setFiltersOpen(false); filters.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('pointerdown', dismiss); document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
+  }, [filtersOpen]);
+  const first = total ? (page - 1) * 10 + 1 : 0;
+  const last = Math.min(page * 10, total);
+  const filterCount = Number(missingPhotoOnly) + Number(sortBy !== 'fullName' || sortOrder !== 'asc');
+  return <AppShell>
+    <FeedbackToast message={error} onClose={() => setError('')} />
+    <FeedbackToast message={success} variant="success" onClose={() => setSuccess('')} />
+    <section className="employee-directory">
+      <header className="directory-heading"><div className="directory-title"><h1>Employees</h1><span className="directory-count">{total.toLocaleString()}</span></div>
+        <Link href="/employees/new" className="directory-add"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add employee</Link>
+      </header>
+      <div className="directory-card">
+        <div className="directory-toolbar">
+          <div className="directory-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg><input aria-label="Search employees" type="search" placeholder="Search name, number or NIC" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} /></div>
+          <div className="directory-status-tabs" role="group" aria-label="Employee status">{[['all', 'All employees'], ['active', 'Active'], ['inactive', 'Inactive'], ['retired', 'Retired']].map(([value, label]) => <button key={value} type="button" aria-pressed={status === value} className={status === value ? 'selected' : ''} onClick={() => { setStatus(value); setPage(1); }}>{label}</button>)}</div>
+          <div className="directory-filters" ref={filters}><button type="button" className={`directory-filter-button${filtersOpen || filterCount ? ' selected' : ''}`} aria-label="Filters" aria-expanded={filtersOpen} aria-controls={filtersOpen ? 'directory-filter-panel' : undefined} onClick={() => setFiltersOpen(!filtersOpen)}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="3" fill="white" /><circle cx="15" cy="17" r="3" fill="white" /></svg><span>Filters</span>{filterCount ? <b>{filterCount}</b> : null}</button>
+            {filtersOpen ? <div id="directory-filter-panel" className="directory-filter-panel"><div className="directory-filter-title">Display options<button type="button" onClick={() => { setSortBy('fullName'); setSortOrder('asc'); setMissingPhotoOnly(false); setPage(1); }}>Reset</button></div><label>Sort by<select aria-label="Sort employees by" value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}><option value="fullName">Name</option><option value="employeeId">Employee number</option><option value="department">Department</option><option value="faculty">Faculty</option><option value="dateOfAppointment">Join date</option></select></label><label>Order<select aria-label="Sort direction" value={sortOrder} onChange={(event) => { setSortOrder(event.target.value as 'asc' | 'desc'); setPage(1); }}><option value="asc">A to Z</option><option value="desc">Z to A</option></select></label><label className="directory-photo-filter"><input type="checkbox" checked={missingPhotoOnly} onChange={(event) => { setMissingPhotoOnly(event.target.checked); setPage(1); }} />Missing photos only</label></div> : null}
+          </div>
         </div>
-        <div className="d-flex gap-2 align-items-center flex-wrap flex-md-nowrap justify-content-lg-end">
-          <input className="form-control form-control-lg" style={{ maxWidth: '280px' }} placeholder="Search employees..." value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
-          <Link href="/employees/new" className="btn btn-dark btn-lg flex-shrink-0 text-nowrap">
-            Add Employee
-          </Link>
-        </div>
+        <div className="directory-table-scroll"><table className="directory-table" aria-label="Employees" aria-busy={loading}>
+          <thead><tr><th>Employee</th><th className="directory-department">Department</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>{employees.map((employee) => {
+            const currentStatus = employeeStatus(employee);
+            const initials = (employee.fullName || employee.employeeId).split(/\s+/).filter(Boolean).map((part) => part[0]).filter(Boolean);
+            return <tr key={employee.id}>
+              <td><div className="directory-person"><span className={`directory-avatar tone-${employee.id % 4}`} aria-hidden="true">{initials.length > 1 ? initials[0] + initials[initials.length - 1] : initials[0]}{employee.photoUrl ? <img src={getPhotoUrl(employee.photoUrl, employee.fullName || employee.employeeId)} alt="" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : null}</span><div className="directory-identity"><Link href={`/employees/${employee.id}`}>{employee.fullName || employee.employeeId}</Link><span>{employee.employeeId}</span></div></div></td>
+              <td className="directory-department">{employee.department ? <span className="directory-department-name">{employee.department}</span> : <span className="directory-not-set">Not added</span>}</td>
+              <td><span className={`directory-status status-${currentStatus.toLowerCase()}`}><i aria-hidden="true" />{currentStatus}</span></td>
+              <td className="directory-row-actions"><ActionMenu label={`Actions for ${employee.fullName || employee.employeeId}`} items={[
+                { label: 'View profile', href: `/employees/${employee.id}` },
+                { label: 'Edit employee', href: `/employees/${employee.id}/edit` },
+                ...(currentStatus !== 'Retired' ? [{ label: employee.isActive === false ? 'Set active' : 'Set inactive', disabled: loadingId === employee.id, onSelect: () => setEmployeeActive(employee, employee.isActive === false) }] : []),
+              ]} /></td>
+            </tr>;
+          })}{!employees.length ? <tr><td colSpan={4}><div className="directory-empty" role="status"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 4v2" /></svg><strong>{loading ? 'Loading employees...' : 'No employees found'}</strong>{!loading && (query || status !== 'all' || missingPhotoOnly) ? <button type="button" onClick={() => { setQuery(''); setStatus('all'); setMissingPhotoOnly(false); setPage(1); }}>Clear filters</button> : null}</div></td></tr> : null}</tbody>
+        </table></div>
+        <footer className="directory-footer"><span>{first} - {last} of {total.toLocaleString()} employees</span><div><button type="button" disabled={loading || page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg></button><span className="directory-page-number">{page}</span><button type="button" disabled={loading || page * 10 >= total} onClick={() => setPage(page + 1)} aria-label="Next page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg></button></div></footer>
       </div>
-
-      <div className="d-flex flex-wrap align-items-start gap-3 mb-3"><select aria-label="Employee status" className="form-select w-auto" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="all">All employees</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="retired">Retired</option></select>
-        <details className="compact-disclosure"><summary>More filters</summary><div className="d-flex flex-wrap gap-2 pt-2"><select aria-label="Sort employees by" className="form-select w-auto" value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}><option value="fullName">Name</option><option value="employeeId">Employee number</option><option value="department">Department</option><option value="faculty">Faculty</option><option value="dateOfAppointment">Join date</option></select><select aria-label="Sort direction" className="form-select w-auto" value={sortOrder} onChange={(event) => { setSortOrder(event.target.value as 'asc' | 'desc'); setPage(1); }}><option value="asc">Ascending</option><option value="desc">Descending</option></select><label className="small d-flex align-items-center gap-2"><input type="checkbox" checked={missingPhotoOnly} onChange={(event) => { setMissingPhotoOnly(event.target.checked); setPage(1); }} />Missing photos</label></div></details>
-      </div>
-      <DataTable<Employee> rows={employees} columns={[
-        { header: 'Employee', render: (employee) => <div className="d-flex align-items-center gap-3">{employee.photoUrl ? <img className="rounded-circle" style={{ width: 32, height: 32, objectFit: 'cover' }} src={getPhotoUrl(employee.photoUrl, employee.fullName || employee.employeeId)} alt="" /> : <span className="directory-initial" aria-hidden="true">{(employee.fullName || employee.employeeId).slice(0, 1).toUpperCase()}</span>}<div><Link href={`/employees/${employee.id}`} className="fw-semibold">{employee.fullName || employee.employeeId}</Link><div className="small text-secondary">{employee.employeeId}</div></div></div> },
-        { header: 'Status', render: (employee) => <EmployeeStatusBadge employee={employee} /> },
-        { header: 'Department', render: (employee) => employee.department || '-' },
-        { header: 'Actions', render: (employee) => <div className="d-flex flex-wrap gap-3 align-items-start"><Link href={`/employees/${employee.id}`} className="btn btn-outline-secondary btn-sm">View</Link><details className="row-more"><summary>More</summary><div className="d-grid gap-2 pt-2"><Link href={`/employees/${employee.id}/edit`} className="btn btn-outline-secondary btn-sm">Edit details</Link>{employeeStatus(employee) === 'Retired' ? <span className="small text-secondary">Retired {employee.dateOfRetirement?.slice(0, 10)}</span> : <select aria-label={`Status for ${employee.employeeId}`} className="form-select form-select-sm" value={employee.isActive === false ? 'inactive' : 'active'} disabled={loadingId === employee.id} onChange={(event) => setEmployeeActive(employee, event.target.value === 'active')}><option value="active">Active</option><option value="inactive">Inactive</option></select>}</div></details></div> },
-      ]} />
-      <div className="d-flex justify-content-between align-items-center mt-3">
-        <button className="btn btn-outline-secondary" disabled={page === 1} onClick={() => setPage(page - 1)} type="button">Previous</button>
-        <span className="text-secondary small">{total} {total === 1 ? 'employee' : 'employees'} / Page {page}</span>
-        <button className="btn btn-outline-secondary" disabled={page * 10 >= total} onClick={() => setPage(page + 1)} type="button">Next</button>
-      </div>
-    </AppShell>
-  );
+    </section>
+  </AppShell>;
 }

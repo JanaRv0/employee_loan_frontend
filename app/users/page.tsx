@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
+import { ActionMenu } from '@/components/action-menu';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { apiRequest } from '@/lib/api';
@@ -267,7 +268,10 @@ export default function SystemUsersPage() {
         { header: 'User', render: (user) => <div><strong>{user.fullName}</strong><div className="small text-secondary">{user.email}</div></div> },
         { header: 'Role', render: (user) => user.role === 'ADMIN' ? 'Admin' : 'User' },
         { header: 'Status', render: (user) => <span className={`badge ${user.isActive ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{user.isActive ? 'Active' : 'Inactive'}</span> },
-        { header: 'Actions', render: (user) => <details className="row-more"><summary>Manage</summary><div className="d-grid gap-2 pt-2"><select aria-label={`Status for ${user.fullName}`} className="form-select form-select-sm" value={user.isActive ? 'active' : 'inactive'} disabled={currentUserId === user.id || togglingId === user.id} title={currentUserId === user.id ? 'You cannot deactivate your own account' : undefined} onChange={() => handleToggleStatus(user)}><option value="active">Active</option><option value="inactive">Inactive</option></select><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setSelectedUser(user); setNewPassword(''); setIsChangingPassword(true); setIsAdding(false); }}>Change password</button></div></details> },
+        { header: 'Actions', render: (user) => <ActionMenu label={`Actions for ${user.fullName}`} items={[
+          { label: 'Change password', onSelect: () => { setSelectedUser(user); setNewPassword(''); setIsChangingPassword(true); setIsAdding(false); } },
+          { label: user.isActive ? 'Set inactive' : 'Set active', disabled: currentUserId === user.id || togglingId === user.id, onSelect: () => handleToggleStatus(user) },
+        ]} /> },
       ]} />
     </AppShell>
   );

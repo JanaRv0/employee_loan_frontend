@@ -141,7 +141,7 @@ async function main() {
     await page.getByRole('link', { name: 'Retired Employee', exact: true }).waitFor();
     assert.equal(await page.getByRole('columnheader').count(), 4);
     const retiredResponse = page.waitForResponse((response) => response.url().includes('/api/employees?') && new URL(response.url()).searchParams.get('status') === 'retired');
-    await page.selectOption('select[aria-label="Employee status"]', 'retired');
+    await page.getByRole('button', { name: 'Retired', exact: true }).click();
     await retiredResponse;
     await page.waitForFunction(() => document.querySelectorAll('tbody > tr').length === 1);
     await page.getByRole('link', { name: 'Retired Employee', exact: true }).waitFor();
@@ -191,8 +191,8 @@ async function main() {
     await page.goto(`${origin}/users`);
     await page.getByText('Staff Account', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: /remove|delete/i }).count(), 0);
-    await page.getByRole('row').filter({ hasText: 'Staff Account' }).getByText('Manage', { exact: true }).click();
-    await page.getByRole('combobox', { name: 'Status for Staff Account' }).selectOption('inactive');
+    await page.getByRole('button', { name: 'Actions for Staff Account', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Set inactive', exact: true }).click();
     await page.getByRole('row').filter({ hasText: 'Staff Account' }).locator('.badge').getByText('Inactive', { exact: true }).waitFor();
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
     await page.screenshot({ path: join(output, 'users-active-inactive.png'), fullPage: true });

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { apiRequest } from '@/lib/api';
+import { ActionMenu } from '@/components/action-menu';
 import { DataTable } from '@/components/data-table';
 import { FeedbackToast } from '@/components/feedback-toast';
 import { EmployeePicker } from '@/components/employee-picker';
@@ -309,8 +310,14 @@ function LoansPageContent() {
         ...(activeTab !== 'death' ? [{ header: 'Due date', render: (row: LoanItem) => Number(row.outstandingAmount ?? row.amount) <= 0 ? '-' : <div>{row.dueDate}{row.repaymentStatus === 'OVERDUE' ? <div><span className="badge text-bg-danger">Overdue</span></div> : null}</div> }] : []),
         { header: 'Actions', render: (row) => activeTab === 'death' ? <div className="d-flex flex-wrap gap-2 align-items-start">
           <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setHistoryLoanId(row.id)}>History</button>
-          <details className="row-more"><summary>More</summary><div className="d-grid gap-2 pt-2"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditingLoan({ loan: row, kind: 'death' })}>Edit grant</button>{isAdmin && Number(row.dueAmount || 0) > 0 ? <button type="button" className="btn btn-primary btn-sm" onClick={() => { setSelectedLoan(row); setAddAmountValue(''); setPaymentDate(new Date().toLocaleDateString('en-CA')); setShowAssignForm(false); setShowAddAmountForm(true); }}>Add payment</button> : null}</div></details>
-        </div> : Number(row.outstandingAmount ?? row.amount) <= 0 ? <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button> : <div className="d-flex flex-wrap gap-2 align-items-start"><button type="button" className="btn btn-primary btn-sm" onClick={() => { setRepaymentStartForm(true); setRepaymentLoanId(row.id); }}>Record payment</button><details className="row-more"><summary>More</summary><div className="d-grid gap-2 pt-2"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditingLoan({ loan: row, kind: 'general' })}>Edit loan</button></div></details></div> },
+          <ActionMenu label={`Grant actions for ${row.employee?.fullName || row.employee?.employeeId}`} items={[
+            { label: 'Edit grant', onSelect: () => setEditingLoan({ loan: row, kind: 'death' }) },
+            ...(isAdmin && Number(row.dueAmount || 0) > 0 ? [{ label: 'Add payment', onSelect: () => { setSelectedLoan(row); setAddAmountValue(''); setPaymentDate(new Date().toLocaleDateString('en-CA')); setShowAssignForm(false); setShowAddAmountForm(true); } }] : []),
+          ]} />
+        </div> : Number(row.outstandingAmount ?? row.amount) <= 0 ? <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); }}>History</button> : <div className="d-flex gap-2 align-items-center"><button type="button" className="btn btn-primary btn-sm" onClick={() => { setRepaymentStartForm(true); setRepaymentLoanId(row.id); }}>Record payment</button><ActionMenu label={`Loan actions for ${row.employee?.fullName || row.employee?.employeeId}`} items={[
+          { label: 'History', onSelect: () => { setRepaymentStartForm(false); setRepaymentLoanId(row.id); } },
+          { label: 'Edit loan', onSelect: () => setEditingLoan({ loan: row, kind: 'general' }) },
+        ]} /></div> },
       ]} />
       <div className="d-flex justify-content-end align-items-center gap-3 mt-3"><button className="btn btn-outline-secondary btn-sm" disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</button><span className="small">Page {page} of {Math.max(1, Math.ceil(total / 10))}</span><button className="btn btn-outline-secondary btn-sm" disabled={loading || page * 10 >= total} onClick={() => setPage(page + 1)}>Next</button></div>
       {repaymentLoanId !== null ? <LoanRepaymentHistory key={repaymentLoanId} startWithPayment={repaymentStartForm} loanId={repaymentLoanId} onClose={() => setRepaymentLoanId(null)} onChanged={loadLoans} /> : null}
