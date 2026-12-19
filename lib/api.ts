@@ -79,6 +79,13 @@ function buildFriendlyError(status: number, rawText: string, path: string): AppE
         message: 'You have made too many requests in a short time. Please wait a minute and try again.',
         status,
       };
+    case 502:
+    case 503:
+      return {
+        title: 'Email / Service Unavailable',
+        message: parsedMessage || 'A required service is currently unavailable. Please try again later.',
+        status,
+      };
     default:
       return {
         title: 'Something Went Wrong',

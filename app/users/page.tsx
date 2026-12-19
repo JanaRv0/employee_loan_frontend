@@ -135,11 +135,7 @@ export default function SystemUsersPage() {
         body: JSON.stringify(payload),
       });
       setUsers((prev) => [...prev, newUser]);
-      setSuccess(
-        newUser.emailSent
-          ? `User created! A random temporary password was emailed to ${newUser.email}.`
-          : `User created! Temporary password generated (Gmail is not configured yet — check backend server console).`,
-      );
+      setSuccess(`User created! A random temporary password was emailed to ${newUser.email}.`);
       setShowConfirmModal(false);
       setIsAdding(false);
       setForm({ fullName: '', email: '', role: 'USER' });
