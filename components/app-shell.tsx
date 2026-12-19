@@ -58,17 +58,6 @@ const navItems: NavItem[] = [
     icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" /></svg>,
   },
   {
-    href: '/change-password',
-    label: 'Change Password',
-    section: 'overview',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-      </svg>
-    ),
-  },
-  {
     href: '/loan-management',
     label: 'Loan Management',
     section: 'admin',
@@ -115,6 +104,7 @@ function getPageLabel(pathname: string | null): string {
   if (pathname.startsWith('/loan-history')) return 'Loan History';
   if (pathname.startsWith('/loan-repayments')) return 'Loan Repayments';
   if (pathname.startsWith('/loans')) return 'Loans & Grants';
+  if (pathname.startsWith('/profile')) return 'Edit Profile';
   if (pathname.startsWith('/change-password')) return 'Change Password';
   if (pathname.startsWith('/users')) return 'System Users';
   return 'Admin Portal';
@@ -241,7 +231,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
           </>
         )}
 
-        <LogoutButton user={user} />
+        <LogoutButton user={user} onNavigate={() => setMobileNavOpen(false)} />
       </aside>
 
       <div className="flex-grow-1 d-flex flex-column min-w-0">

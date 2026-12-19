@@ -26,10 +26,6 @@ export default function SystemUsersPage() {
   const [success, setSuccess] = useState('');
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [isAdding, setIsAdding] = useState(false);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [newPassword, setNewPassword] = useState('');
   const [form, setForm] = useState({ fullName: '', email: '', role: 'USER' });
 
   const currentUserId = getAuthUser()?.id;
@@ -118,29 +114,6 @@ export default function SystemUsersPage() {
     }
   }
 
-  async function handleUpdatePassword(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedUser) return;
-    setError('');
-    setIsUpdating(true);
-    try {
-      await apiRequest('/users/update-admin-password', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          userId: Number(selectedUser.id),
-          newPassword,
-        }),
-      });
-      setSuccess(`Password for ${selectedUser.fullName} updated successfully!`);
-      setIsChangingPassword(false);
-      setNewPassword('');
-    } catch (err: any) {
-      setError(err.message || 'Failed to update password.');
-    } finally {
-      setIsUpdating(false);
-    }
-  }
-
   return (
     <AppShell>
       <FeedbackToast message={error} onClose={() => setError('')} />
@@ -152,13 +125,10 @@ export default function SystemUsersPage() {
         </div>
         <button
           className="btn btn-dark btn-lg"
-          onClick={() => {
-            setIsAdding(!isAdding);
-            setIsChangingPassword(false);
-          }}
+          onClick={() => setIsAdding(!isAdding)}
           type="button"
         >
-          {isAdding || isChangingPassword ? 'Cancel' : '+ Add New User'}
+          {isAdding ? 'Cancel' : '+ Add New User'}
         </button>
       </div>
 
@@ -210,30 +180,6 @@ export default function SystemUsersPage() {
         </div>
       )}
 
-      {isChangingPassword && (
-        <div className="panel-card p-4 mb-4 fade-in">
-          <h2 className="h5 fw-bold mb-3">Update Password for {selectedUser?.fullName}</h2>
-          <form onSubmit={handleUpdatePassword} className="row g-3 align-items-end">
-            <div className="col-md-6">
-              <label className="form-label">New Password (min 8 chars)</label>
-              <input
-                className="form-control"
-                type="password"
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-              />
-            </div>
-            <div className="col-md-2">
-              <button className="btn btn-primary w-100" type="submit" disabled={isUpdating}>
-                {isUpdating ? 'Updating...' : 'Update'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       <div className="panel-card p-3 mb-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div className="nav nav-pills gap-2">
           {(
@@ -262,15 +208,47 @@ export default function SystemUsersPage() {
         />
       </div>
 
-      <DataTable<User> rows={filteredUsers} emptyMessage="No matching users." columns={[
-        { header: 'User', render: (user) => <div><strong>{user.fullName}</strong><div className="small text-secondary">{user.email}</div></div> },
-        { header: 'Role', render: (user) => user.role === 'ADMIN' ? 'Admin' : 'User' },
-        { header: 'Status', render: (user) => <span className={`badge ${user.isActive ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{user.isActive ? 'Active' : 'Inactive'}</span> },
-        { header: 'Actions', render: (user) => <ActionMenu label={`Actions for ${user.fullName}`} items={[
-          { label: 'Change password', onSelect: () => { setSelectedUser(user); setNewPassword(''); setIsChangingPassword(true); setIsAdding(false); } },
-          { label: user.isActive ? 'Set inactive' : 'Set active', disabled: currentUserId === user.id || togglingId === user.id, onSelect: () => handleToggleStatus(user) },
-        ]} /> },
-      ]} />
+      <DataTable<User>
+        rows={filteredUsers}
+        emptyMessage="No matching users."
+        columns={[
+          {
+            header: 'User',
+            render: (user) => (
+              <div>
+                <strong>{user.fullName}</strong>
+                <div className="small text-secondary">{user.email}</div>
+              </div>
+            ),
+          },
+          { header: 'Role', render: (user) => (user.role === 'ADMIN' ? 'Admin' : 'User') },
+          {
+            header: 'Status',
+            render: (user) => (
+              <span
+                className={`badge ${user.isActive ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}
+              >
+                {user.isActive ? 'Active' : 'Inactive'}
+              </span>
+            ),
+          },
+          {
+            header: 'Actions',
+            render: (user) => (
+              <ActionMenu
+                label={`Actions for ${user.fullName}`}
+                items={[
+                  {
+                    label: user.isActive ? 'Set inactive' : 'Set active',
+                    disabled: currentUserId === user.id || togglingId === user.id,
+                    onSelect: () => handleToggleStatus(user),
+                  },
+                ]}
+              />
+            ),
+          },
+        ]}
+      />
     </AppShell>
   );
 }
