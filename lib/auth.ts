@@ -1,11 +1,9 @@
-// This file is assumed to exist and is crucial for authentication logic.
-// It defines how user data is stored and retrieved from localStorage.
-
 export interface AuthUser {
   id: number;
   fullName: string;
   email: string;
   role: 'ADMIN' | 'USER';
+  mustChangePassword?: boolean;
 }
 
 export function getAuthUser(): AuthUser | null {
@@ -18,25 +16,41 @@ export function getAuthUser(): AuthUser | null {
 
     if (userString) {
       const user = JSON.parse(userString);
-      // Basic validation and type assertion to ensure data integrity
       if (user && typeof user.id === 'number' && typeof user.fullName === 'string' && typeof user.email === 'string') {
         const authenticatedUser: AuthUser = {
           id: user.id,
           fullName: user.fullName,
           email: user.email,
-          role: (authRole === 'ADMIN' || authRole === 'USER') ? authRole : (user.role === 'ADMIN' || user.role === 'USER' ? user.role : 'USER') // Prioritize authRole, then user.role, default to USER
+          role:
+            authRole === 'ADMIN' || authRole === 'USER'
+              ? authRole
+              : user.role === 'ADMIN' || user.role === 'USER'
+                ? user.role
+                : 'USER',
+          mustChangePassword: Boolean(user.mustChangePassword),
         };
         return authenticatedUser;
       } else {
-        console.warn("Incomplete or invalid user data in localStorage, clearing auth.");
+        console.warn('Incomplete or invalid user data in localStorage, clearing auth.');
         clearAuth();
       }
     }
   } catch (error) {
-    console.error("Failed to parse authUser from localStorage, clearing auth.", error);
-    clearAuth(); // Clear corrupted data
+    console.error('Failed to parse authUser from localStorage, clearing auth.', error);
+    clearAuth();
   }
   return null;
+}
+
+export function updateStoredUser(partial: Partial<AuthUser>) {
+  if (typeof window === 'undefined') return;
+  const current = getAuthUser();
+  if (!current) return;
+  const updated: AuthUser = { ...current, ...partial };
+  localStorage.setItem('authUser', JSON.stringify(updated));
+  if (updated.role) {
+    localStorage.setItem('authRole', updated.role);
+  }
 }
 
 export function clearAuth() {
@@ -44,7 +58,5 @@ export function clearAuth() {
     localStorage.removeItem('authToken');
     localStorage.removeItem('authUser');
     localStorage.removeItem('authRole');
-    // Note: Redirection to login page after clearing auth should typically be handled by the component that calls clearAuth
-    // e.g., router.push('/login');
   }
 }

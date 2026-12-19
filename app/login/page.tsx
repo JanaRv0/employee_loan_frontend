@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { login } from '@/lib/api';
@@ -21,17 +22,19 @@ export default function LoginPage() {
 
       localStorage.setItem('authToken', result.accessToken);
 
+      const mustChangePassword = Boolean(result.user?.mustChangePassword || result.mustChangePassword);
       const authenticatedUser = {
         id: (result.user as any)?.id || Date.now(),
         fullName: result.user?.fullName || 'Staff Member',
         email: (result.user as any)?.email || email,
         role: (result.user as any)?.role || 'USER',
+        mustChangePassword,
       };
 
       localStorage.setItem('authUser', JSON.stringify(authenticatedUser));
       localStorage.setItem('authRole', authenticatedUser.role);
 
-      router.push('/dashboard');
+      router.push(mustChangePassword ? '/change-password' : '/dashboard');
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : 'Login failed');
     } finally {
@@ -89,6 +92,11 @@ export default function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               type="password"
             />
+            <div className="d-flex justify-content-end mt-2">
+              <Link href="/forgot-password" className="small fw-semibold" style={{ color: '#a15c2a' }}>
+                Forgot password?
+              </Link>
+            </div>
           </div>
           {error ? <div className="alert alert-danger py-2 small mb-0">{error}</div> : null}
           <button className="btn btn-dark btn-lg mt-1" disabled={loading} type="submit">

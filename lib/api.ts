@@ -159,11 +159,12 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 }
 
 export async function login(email: string, password: string) {
-  return apiRequest<{ accessToken: string; user: { id: number; email: string; role: string; fullName: string } }>(
-    '/auth/login',
-    {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    },
-  );
+  return apiRequest<{
+    accessToken: string;
+    mustChangePassword?: boolean;
+    user: { id: number; email: string; role: string; fullName: string; mustChangePassword?: boolean };
+  }>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
 }

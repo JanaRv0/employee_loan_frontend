@@ -30,7 +30,7 @@ export default function SystemUsersPage() {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState('');
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'USER' });
+  const [form, setForm] = useState({ fullName: '', email: '', role: 'USER' });
 
   const currentUserId = getAuthUser()?.id;
 
@@ -101,14 +101,18 @@ export default function SystemUsersPage() {
     e.preventDefault();
     setError('');
     try {
-      const newUser = await apiRequest<User>('/users', {
+      const newUser = await apiRequest<User & { emailSent?: boolean }>('/users', {
         method: 'POST',
         body: JSON.stringify(form),
       });
       setUsers((prev) => [...prev, newUser]);
-      setSuccess('User created successfully!');
+      setSuccess(
+        newUser.emailSent
+          ? `User created! A random temporary password was emailed to ${newUser.email}.`
+          : `User created! Temporary password generated (Gmail is not configured yet — check backend server console).`,
+      );
       setIsAdding(false);
-      setForm({ fullName: '', email: '', password: '', role: 'USER' });
+      setForm({ fullName: '', email: '', role: 'USER' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create user account.');
     }
@@ -162,7 +166,7 @@ export default function SystemUsersPage() {
         <div className="panel-card p-4 mb-4 fade-in">
           <h2 className="h5 fw-bold mb-3">New User Account</h2>
           <form onSubmit={handleCreateUser} className="row g-3">
-            <div className="col-md-3">
+            <div className="col-md-4">
               <label className="form-label">Full Name</label>
               <input
                 className="form-control"
@@ -171,25 +175,14 @@ export default function SystemUsersPage() {
                 onChange={(e) => setForm({ ...form, fullName: e.target.value })}
               />
             </div>
-            <div className="col-md-3">
-              <label className="form-label">Email Address</label>
+            <div className="col-md-4">
+              <label className="form-label">Email Address (required)</label>
               <input
                 className="form-control"
                 type="email"
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
-            </div>
-            <div className="col-md-3">
-              <label className="form-label">Temporary Password (min 8 chars)</label>
-              <input
-                className="form-control"
-                type="password"
-                minLength={8}
-                required
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
               />
             </div>
             <div className="col-md-2">
@@ -203,10 +196,15 @@ export default function SystemUsersPage() {
                 <option value="ADMIN">Admin (Full Access)</option>
               </select>
             </div>
-            <div className="col-md-1 d-flex align-items-end">
+            <div className="col-md-2 d-flex align-items-end">
               <button className="btn btn-dark w-100" type="submit">
-                Create
+                Create &amp; Send
               </button>
+            </div>
+            <div className="col-12">
+              <div className="small text-secondary">
+                A secure random temporary password will be auto-generated and emailed to the user. They will be required to verify their email with a 6-digit code and change it on first login.
+              </div>
             </div>
           </form>
         </div>
