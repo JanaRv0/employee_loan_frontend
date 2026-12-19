@@ -41,7 +41,7 @@ function StepTracker({ step }: Readonly<{ step: WizardStep }>) {
         const isCompleted = idx < activeIdx || step === 'done';
         const isCurrent = idx === activeIdx && step !== 'done';
         return (
-          <div key={item.key} className="d-flex align-items-center gap-2 flex-grow-1">
+          <div key={item.key} className={`d-flex align-items-center gap-2 ${idx < items.length - 1 ? 'flex-grow-1' : 'flex-grow-0'}`}>
             <span
               className="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0"
               style={{
@@ -241,18 +241,19 @@ export default function ChangePasswordPage() {
       <FeedbackToast message={error} onClose={() => setError('')} />
       <FeedbackToast message={success} variant="success" onClose={() => setSuccess('')} />
 
-      <div className="mb-4">
-        <div className="text-uppercase text-secondary small fw-semibold">Account Security</div>
-        <h1 className="page-title fw-bold mb-1">Change Password</h1>
-      </div>
-
-      {user.mustChangePassword && step !== 'done' && (
-        <div className="alert alert-warning border-0 shadow-sm mb-4" style={{ maxWidth: '540px' }}>
-          <strong>First-Time Sign In:</strong> Verify your email with a 6-digit code and set a new password to continue.
+      <div className="mx-auto py-2 py-lg-4" style={{ maxWidth: '540px' }}>
+        <div className="text-center mb-4">
+          <div className="text-uppercase text-secondary small fw-semibold">Account Security</div>
+          <h1 className="page-title fw-bold mb-1">Change Password</h1>
         </div>
-      )}
 
-      <div className="panel-card p-4 p-sm-5 fade-in" style={{ maxWidth: '540px' }}>
+        {user.mustChangePassword && step !== 'done' && (
+          <div className="alert alert-warning border-0 shadow-sm mb-4">
+            <strong>First-Time Sign In:</strong> Verify your email with a 6-digit code and set a new password to continue.
+          </div>
+        )}
+
+        <div className="panel-card p-4 p-sm-5 fade-in">
         <StepTracker step={step} />
 
         {step === 'verify' && (
@@ -485,6 +486,7 @@ export default function ChangePasswordPage() {
             </button>
           </div>
         )}
+        </div>
       </div>
     </AppShell>
   );
