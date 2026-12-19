@@ -28,7 +28,8 @@ export default function SystemUsersPage() {
   const [isAdding, setIsAdding] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ fullName: '', email: '', role: 'USER' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'USER' });
 
   const currentUserId = getAuthUser()?.id;
 
@@ -40,6 +41,15 @@ export default function SystemUsersPage() {
     }
     loadUsers();
   }, [router]);
+
+  useEffect(() => {
+    if (!showConfirmModal || creating) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowConfirmModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showConfirmModal, creating]);
 
   async function loadUsers() {
     try {
@@ -95,15 +105,6 @@ export default function SystemUsersPage() {
     }
   }
 
-  useEffect(() => {
-    if (!showConfirmModal || creating) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowConfirmModal(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showConfirmModal, creating]);
-
   function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     setError('');
@@ -117,6 +118,10 @@ export default function SystemUsersPage() {
       setError('Email address is required.');
       return;
     }
+    if (form.password.length < 8) {
+      setError('Initial password must be at least 8 characters long.');
+      return;
+    }
 
     setShowConfirmModal(true);
   }
@@ -128,17 +133,19 @@ export default function SystemUsersPage() {
       const payload = {
         fullName: form.fullName.trim(),
         email: form.email.trim(),
+        password: form.password,
         role: form.role,
       };
-      const newUser = await apiRequest<User & { emailSent?: boolean }>('/users', {
+      const newUser = await apiRequest<User>('/users', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       setUsers((prev) => [...prev, newUser]);
-      setSuccess(`User created! A random temporary password was emailed to ${newUser.email}.`);
+      setSuccess(`User created! Share the initial password with ${newUser.fullName} for their first login.`);
       setShowConfirmModal(false);
       setIsAdding(false);
-      setForm({ fullName: '', email: '', role: 'USER' });
+      setShowPassword(false);
+      setForm({ fullName: '', email: '', password: '', role: 'USER' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create user account.');
       setShowConfirmModal(false);
@@ -169,17 +176,18 @@ export default function SystemUsersPage() {
         <div className="panel-card p-4 mb-4 fade-in">
           <h2 className="h5 fw-bold mb-3">New User Account</h2>
           <form onSubmit={handleCreateUser} className="row g-3">
-            <div className="col-md-4">
+            <div className="col-md-3">
               <label className="form-label">Full Name</label>
               <input
                 className="form-control"
                 required
+                minLength={2}
                 value={form.fullName}
                 onChange={(e) => setForm({ ...form, fullName: e.target.value })}
               />
             </div>
-            <div className="col-md-4">
-              <label className="form-label">Email Address (required)</label>
+            <div className="col-md-3">
+              <label className="form-label">Email Address</label>
               <input
                 className="form-control"
                 type="email"
@@ -187,6 +195,28 @@ export default function SystemUsersPage() {
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label">Initial Password (min 8 chars)</label>
+              <div className="input-group">
+                <input
+                  className="form-control"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
             </div>
             <div className="col-md-2">
               <label className="form-label">System Role</label>
@@ -199,14 +229,14 @@ export default function SystemUsersPage() {
                 <option value="ADMIN">Admin (Full Access)</option>
               </select>
             </div>
-            <div className="col-md-2 d-flex align-items-end">
+            <div className="col-md-1 d-flex align-items-end">
               <button className="btn btn-dark w-100" type="submit">
-                Create &amp; Send
+                Create
               </button>
             </div>
             <div className="col-12">
               <div className="small text-secondary">
-                A secure random temporary password will be auto-generated and emailed to the user. They will be required to verify their email with a 6-digit code and change it on first login.
+                The user will sign in with this initial password and will be required to change it on their first login.
               </div>
             </div>
           </form>
@@ -305,7 +335,7 @@ export default function SystemUsersPage() {
                   Confirm Account Creation
                 </div>
                 <h2 id="confirm-create-user-title" className="h5 fw-bold mb-0 mt-1">
-                  Create &amp; Send Credentials?
+                  Create User Account?
                 </h2>
               </div>
               <button
@@ -344,8 +374,7 @@ export default function SystemUsersPage() {
             </div>
 
             <p className="small text-secondary mb-4">
-              A secure random temporary password will be auto-generated and emailed to{' '}
-              <strong className="text-dark">{form.email.trim()}</strong>. They will be required to verify their email with a 6-digit code and set a new password on first login.
+              The user will sign in using the initial password you set and will be prompted to change it on their first login.
             </p>
 
             <div className="d-flex justify-content-end gap-2">
@@ -363,7 +392,7 @@ export default function SystemUsersPage() {
                 disabled={creating}
                 onClick={handleConfirmCreateUser}
               >
-                {creating ? 'Creating & Sending...' : 'Confirm & Send'}
+                {creating ? 'Creating...' : 'Confirm & Create User'}
               </button>
             </div>
           </div>
