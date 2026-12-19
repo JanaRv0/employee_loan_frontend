@@ -26,6 +26,8 @@ export default function SystemUsersPage() {
   const [success, setSuccess] = useState('');
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ fullName: '', email: '', role: 'USER' });
 
   const currentUserId = getAuthUser()?.id;
@@ -93,13 +95,44 @@ export default function SystemUsersPage() {
     }
   }
 
-  async function handleCreateUser(e: React.FormEvent) {
+  useEffect(() => {
+    if (!showConfirmModal || creating) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowConfirmModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showConfirmModal, creating]);
+
+  function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setSuccess('');
+
+    if (form.fullName.trim().length < 2) {
+      setError('Full name must be at least 2 characters long.');
+      return;
+    }
+    if (!form.email.trim()) {
+      setError('Email address is required.');
+      return;
+    }
+
+    setShowConfirmModal(true);
+  }
+
+  async function handleConfirmCreateUser() {
+    setError('');
+    setCreating(true);
     try {
+      const payload = {
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        role: form.role,
+      };
       const newUser = await apiRequest<User & { emailSent?: boolean }>('/users', {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       setUsers((prev) => [...prev, newUser]);
       setSuccess(
@@ -107,10 +140,14 @@ export default function SystemUsersPage() {
           ? `User created! A random temporary password was emailed to ${newUser.email}.`
           : `User created! Temporary password generated (Gmail is not configured yet — check backend server console).`,
       );
+      setShowConfirmModal(false);
       setIsAdding(false);
       setForm({ fullName: '', email: '', role: 'USER' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create user account.');
+      setShowConfirmModal(false);
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -249,6 +286,93 @@ export default function SystemUsersPage() {
           },
         ]}
       />
+
+      {showConfirmModal && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3 fade-in"
+          style={{ background: 'rgba(28, 20, 17, 0.55)', zIndex: 1090 }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-create-user-title"
+          onClick={() => {
+            if (!creating) setShowConfirmModal(false);
+          }}
+        >
+          <div
+            className="panel-card p-4 shadow-lg w-100"
+            style={{ maxWidth: '460px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="d-flex align-items-start justify-content-between gap-2 mb-3">
+              <div>
+                <div className="text-uppercase small fw-bold" style={{ color: '#a15c2a', letterSpacing: '0.07em', fontSize: '0.7rem' }}>
+                  Confirm Account Creation
+                </div>
+                <h2 id="confirm-create-user-title" className="h5 fw-bold mb-0 mt-1">
+                  Create &amp; Send Credentials?
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="btn-close"
+                aria-label="Close"
+                disabled={creating}
+                onClick={() => setShowConfirmModal(false)}
+              />
+            </div>
+
+            <div className="rounded-3 p-3 mb-3" style={{ background: '#faf7f4', border: '1px solid #e7dfd8' }}>
+              <div className="d-grid gap-2 small">
+                <div className="d-flex justify-content-between gap-3">
+                  <span className="text-secondary">Full Name</span>
+                  <strong className="text-end text-break">{form.fullName.trim()}</strong>
+                </div>
+                <div className="d-flex justify-content-between gap-3">
+                  <span className="text-secondary">Email Address</span>
+                  <strong className="text-end text-break">{form.email.trim()}</strong>
+                </div>
+                <div className="d-flex justify-content-between gap-3 align-items-center">
+                  <span className="text-secondary">System Role</span>
+                  <span
+                    className="badge rounded-pill px-2 py-1"
+                    style={{
+                      background: form.role === 'ADMIN' ? '#fdf3eb' : '#f5efea',
+                      color: form.role === 'ADMIN' ? '#a15c2a' : '#5c493e',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {form.role === 'ADMIN' ? 'Admin (Full Access)' : 'User (Standard)'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <p className="small text-secondary mb-4">
+              A secure random temporary password will be auto-generated and emailed to{' '}
+              <strong className="text-dark">{form.email.trim()}</strong>. They will be required to verify their email with a 6-digit code and set a new password on first login.
+            </p>
+
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                disabled={creating}
+                onClick={() => setShowConfirmModal(false)}
+              >
+                Cancel / Edit
+              </button>
+              <button
+                type="button"
+                className="btn btn-dark px-4"
+                disabled={creating}
+                onClick={handleConfirmCreateUser}
+              >
+                {creating ? 'Creating & Sending...' : 'Confirm & Send'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }
