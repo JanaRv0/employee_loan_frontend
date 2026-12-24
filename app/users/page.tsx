@@ -110,15 +110,22 @@ export default function SystemUsersPage() {
     setError('');
     setSuccess('');
 
+    const normalizedEmail = form.email.trim().toLowerCase();
+    const isUniversityEmail = normalizedEmail.endsWith('@univ.jfn.ac.lk');
+
     if (form.fullName.trim().length < 2) {
       setError('Full name must be at least 2 characters long.');
       return;
     }
-    if (!form.email.trim()) {
+    if (!normalizedEmail) {
       setError('Email address is required.');
       return;
     }
-    if (form.password.length < 8) {
+    if (!form.password && !isUniversityEmail) {
+      setError('Initial password is required for non-@univ.jfn.ac.lk accounts.');
+      return;
+    }
+    if (form.password && form.password.length < 8) {
       setError('Initial password must be at least 8 characters long.');
       return;
     }
@@ -130,18 +137,29 @@ export default function SystemUsersPage() {
     setError('');
     setCreating(true);
     try {
-      const payload = {
+      const payload: {
+        fullName: string;
+        email: string;
+        password?: string;
+        role: string;
+      } = {
         fullName: form.fullName.trim(),
         email: form.email.trim(),
-        password: form.password,
         role: form.role,
       };
+      if (form.password.trim()) {
+        payload.password = form.password;
+      }
       const newUser = await apiRequest<User>('/users', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       setUsers((prev) => [...prev, newUser]);
-      setSuccess(`User created! Share the initial password with ${newUser.fullName} for their first login.`);
+      setSuccess(
+        payload.password
+          ? `User created! Share the initial password with ${newUser.fullName} for their first login.`
+          : `User created! ${newUser.fullName} can now click "Sign in with Google" using ${newUser.email}.`,
+      );
       setShowConfirmModal(false);
       setIsAdding(false);
       setShowPassword(false);
@@ -197,14 +215,22 @@ export default function SystemUsersPage() {
               />
             </div>
             <div className="col-md-3">
-              <label className="form-label">Initial Password (min 8 chars)</label>
+              <label className="form-label">
+                Initial Password{' '}
+                <span className="text-secondary fw-normal small">(optional for @univ.jfn.ac.lk)</span>
+              </label>
               <div className="input-group">
                 <input
                   className="form-control"
                   type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
+                  required={!form.email.trim().toLowerCase().endsWith('@univ.jfn.ac.lk')}
+                  minLength={form.password ? 8 : undefined}
                   autoComplete="new-password"
+                  placeholder={
+                    form.email.trim().toLowerCase().endsWith('@univ.jfn.ac.lk')
+                      ? 'Leave blank for Google Sign-In'
+                      : 'Min 8 characters'
+                  }
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
                 />
@@ -236,7 +262,9 @@ export default function SystemUsersPage() {
             </div>
             <div className="col-12">
               <div className="small text-secondary">
-                The user will sign in with this initial password and will be required to change it on their first login.
+                <strong>@univ.jfn.ac.lk</strong> users can leave the password blank and sign in directly with{' '}
+                <strong>Sign in with Google</strong>. If an initial password is provided, they must change it on first
+                password login.
               </div>
             </div>
           </form>
@@ -374,7 +402,9 @@ export default function SystemUsersPage() {
             </div>
 
             <p className="small text-secondary mb-4">
-              The user will sign in using the initial password you set and will be prompted to change it on their first login.
+              {form.password.trim()
+                ? 'The user will sign in using the initial password you set and will be prompted to change it on their first login.'
+                : 'No password will be set. The user will sign in directly using their @univ.jfn.ac.lk Google Workspace account.'}
             </p>
 
             <div className="d-flex justify-content-end gap-2">

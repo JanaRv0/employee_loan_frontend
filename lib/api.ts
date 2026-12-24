@@ -41,14 +41,19 @@ function buildFriendlyError(status: number, rawText: string, path: string): AppE
         message: parsedMessage || 'Some of the information you entered is invalid. Please review the form and try again.',
         status,
       };
-    case 401:
+    case 401: {
+      const isPasswordLogin = path.includes('/auth/login');
+      const isGoogleLogin = path.includes('/auth/google');
       return {
-        title: path.includes('/auth/login') ? 'Sign In Failed' : 'Session Expired',
-        message: path.includes('/auth/login')
+        title: isPasswordLogin || isGoogleLogin ? 'Sign In Failed' : 'Session Expired',
+        message: isPasswordLogin
           ? 'The email or password you entered is incorrect. Please try again.'
-          : 'Your session has expired. Please sign in again to continue.',
+          : isGoogleLogin
+            ? parsedMessage || 'Google sign-in failed. Please use your registered @univ.jfn.ac.lk account.'
+            : 'Your session has expired. Please sign in again to continue.',
         status,
       };
+    }
     case 403:
       return {
         title: 'Access Denied',
@@ -173,5 +178,16 @@ export async function login(email: string, password: string) {
   }>('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function loginWithGoogle(credential: string) {
+  return apiRequest<{
+    accessToken: string;
+    mustChangePassword?: boolean;
+    user: { id: number; email: string; role: string; fullName: string; mustChangePassword?: boolean };
+  }>('/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ credential }),
   });
 }
