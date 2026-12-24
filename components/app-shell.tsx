@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getAuthUser, AuthUser } from '@/lib/auth';
 import { LogoutButton } from './logout-button';
@@ -105,14 +105,12 @@ function getPageLabel(pathname: string | null): string {
   if (pathname.startsWith('/loan-repayments')) return 'Loan Repayments';
   if (pathname.startsWith('/loans')) return 'Loans & Grants';
   if (pathname.startsWith('/profile')) return 'Edit Profile';
-  if (pathname.startsWith('/change-password')) return 'Change Password';
   if (pathname.startsWith('/users')) return 'System Users';
   return 'Admin Portal';
 }
 
 export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
-  const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -121,10 +119,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
     const auth = getAuthUser();
     setUser(auth);
     setIsLoaded(true);
-    if (auth?.mustChangePassword && pathname !== '/change-password') {
-      router.replace('/change-password');
-    }
-  }, [pathname, router]);
+  }, [pathname]);
 
   // Automatically close mobile drawer when navigating to another page
   useEffect(() => {

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
@@ -192,10 +191,7 @@ export default function EditProfilePage() {
               </div>
             </div>
 
-            <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center pt-2 border-top mt-1">
-              <Link href="/change-password" className="btn btn-outline-secondary btn-sm">
-                Change Password
-              </Link>
+            <div className="d-flex justify-content-end align-items-center pt-2 border-top mt-1">
               <button className="btn btn-dark px-4" type="submit" disabled={savingName}>
                 {savingName ? 'Saving...' : 'Save Name'}
               </button>

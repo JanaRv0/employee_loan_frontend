@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -69,7 +68,7 @@ export default function LoginPage() {
       localStorage.setItem('authUser', JSON.stringify(authenticatedUser));
       localStorage.setItem('authRole', authenticatedUser.role);
 
-      router.push(mustChangePassword ? '/change-password' : '/dashboard');
+      router.push('/dashboard');
     },
     [router],
   );
@@ -210,11 +209,6 @@ export default function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               type="password"
             />
-            <div className="d-flex justify-content-end mt-2">
-              <Link href="/forgot-password" className="small fw-semibold" style={{ color: '#a15c2a' }}>
-                Forgot password?
-              </Link>
-            </div>
           </div>
           {error ? <div className="alert alert-danger py-2 small mb-0">{error}</div> : null}
           <button className="btn btn-dark btn-lg mt-1" disabled={loading || googleLoading} type="submit">
